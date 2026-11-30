@@ -45,7 +45,7 @@ export default function CalendarPage() {
               <button key={d} className={`cal-cell ${other ? 'other' : ''} ${d === t ? 'today' : ''} ${d === sel ? 'sel' : ''}`} onClick={() => setSel(d)}>
                 <span className="n">{parseKey(d).getDate()}</span>
                 <span className="cal-dots">{items.slice(0, 6).map((it) => <i key={it.key} className="dot" style={{ background: it.color }} />)}</span>
-                {items.slice(0, 3).map((it) => <span key={it.key} className="lbl" style={{ background: it.color + '33', color: 'var(--text)' }}>{it.time ? it.time + ' ' : ''}{it.title}</span>)}
+                {items.slice(0, 3).map((it) => <span key={it.key} className="lbl" title={(it.time ? it.time + ' ' : '') + it.title} style={{ background: it.color + '33', color: 'var(--text)' }}>{it.time ? it.time + ' ' : ''}{it.title}</span>)}
                 {items.length > 3 && <span className="lbl faint">+{items.length - 3}</span>}
               </button>
             );
