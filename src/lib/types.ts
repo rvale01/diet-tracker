@@ -9,6 +9,8 @@ export interface Settings {
   budget?: { monthly: number; categories: string[]; includeBills: boolean };
   diet?: { measures?: Record<string, number> };
   board?: { nightFrom: number; nightTo: number };
+  /** To-do tags, emoji first, e.g. "💼 Work". See src/lib/todoTags.ts. */
+  todoTags?: string[];
 }
 
 export interface DietDay { sugar?: boolean; gluten?: boolean; protein?: boolean; water?: number; sleep?: number; gym?: boolean; karate?: boolean; rest?: boolean }
@@ -29,7 +31,13 @@ export interface Bill {
 }
 /** One per bill per month (id "billId:YYYY-MM"), so ticks reset every month by themselves. */
 export interface BillPayment { paidAt: number; amount: number }
-export interface Todo { id: string; text: string; done: boolean; createdAt: number; doneAt?: number; due?: string | null }
+export interface Todo {
+  id: string; text: string; done: boolean; createdAt: number; doneAt?: number; due?: string | null;
+  /** One of settings.todoTags, e.g. "💼 Work". */
+  tag?: string | null;
+  /** Free text, grouped inside the tag, e.g. "Kookash". */
+  project?: string | null;
+}
 export interface Expense { id: string; date: string; amount: number; category: string; note: string }
 
 export interface Data {
