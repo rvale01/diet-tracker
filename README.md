@@ -1,6 +1,6 @@
 # Dashboard
 
-A personal dashboard for the phone and a kitchen tablet: **Today**, **Money** (monthly bills checklist and budget), **Calendar** (Google, iCloud and HomeHub), **Health** (the Winter Arc diet tracker, training timer and weight chart), **To-dos**, and a **kitchen board** at `/board`.
+A personal dashboard for the phone and a kitchen tablet: **Today**, **Money** (monthly bills checklist and budget), **Calendar** (Google, iCloud and HomeHub), **Health** (the Winter Arc diet tracker, training timer and weight chart), **To-dos** (with tags such as Work or Personal, and projects inside a tag), and a **kitchen board** at `/board`.
 
 - React, Vite and TypeScript, deployed on Vercel.
 - Data lives in Upstash Redis (keys start with `pd:`), so the phone and the board stay in sync.
@@ -19,7 +19,7 @@ Calendar links (Google "secret address in iCal format", iCloud public calendar l
 
 ## Claude connector
 
-`/api/mcp/<key>` is a small MCP server, so Claude can add to-dos, log spending and weigh-ins, and list or tick off to-dos when asked in a chat. Copy the link from **Settings → Claude** and add it in Claude as a custom connector with no authentication. The key comes from `DASHBOARD_PASSWORD`, so changing the password changes the link. Tools are in `server/connector.ts`.
+`/api/mcp/<key>` is a small MCP server, so Claude can add, edit, tag and tick off to-dos, and log spending and weigh-ins, when asked in a chat. Copy the link from **Settings → Claude** and add it in Claude as a custom connector with no authentication. The key comes from `DASHBOARD_PASSWORD`, so changing the password changes the link. Tools are in `server/connector.ts`.
 
 ## Run locally
 

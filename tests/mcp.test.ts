@@ -43,10 +43,12 @@ describe('Claude connector', () => {
     expect(res.status).toBe(202);
   });
 
-  it('lists the tools with the spending categories', async () => {
+  it('lists the tools with the spending categories and to-do tags', async () => {
     const tools = (await rpc('tools/list')).body.result.tools;
-    expect(tools.map((t: { name: string }) => t.name)).toEqual(['add_todo', 'list_todos', 'complete_todo', 'add_expense', 'log_weight']);
-    expect(tools[3].inputSchema.properties.category.enum).toContain('🛒 Groceries');
+    const byName = (n: string) => tools.find((t: { name: string }) => t.name === n);
+    expect(tools.map((t: { name: string }) => t.name)).toEqual(['add_todo', 'list_todos', 'complete_todo', 'update_todo', 'add_expense', 'log_weight']);
+    expect(byName('add_expense').inputSchema.properties.category.enum).toContain('🛒 Groceries');
+    expect(byName('add_todo').inputSchema.properties.tag.enum).toEqual(['💼 Work', '🙋 Personal', '🏠 Home']);
   });
 
   it('adds, lists and ticks off a to-do', async () => {
@@ -66,6 +68,26 @@ describe('Claude connector', () => {
     expect((await call('complete_todo', { id: todo.id })).content[0].text).toContain('Ticked off');
     expect((await readCollection<any>('todos'))[todo.id].done).toBe(true);
     expect((await call('complete_todo', { id: 'missing' })).isError).toBe(true);
+  });
+
+  it('tags to-dos, groups them into projects and edits them', async () => {
+    const added = (await call('add_todo', { text: 'Match2Pay callbacks', tag: 'work', project: 'Kookash' })).content[0].text;
+    expect(added).toContain('💼 Work › Kookash');
+    const id = added.match(/id (\w+)/)![1];
+    // An existing project is reused with its own spelling.
+    expect((await call('add_todo', { text: 'KYC test', tag: 'Work', project: 'kookash' })).content[0].text).toContain('› Kookash');
+    expect((await call('add_todo', { text: 'x', tag: 'Gardening' })).isError).toBe(true);
+
+    const work = (await call('list_todos', { tag: 'work', project: 'Kookash' })).content[0].text;
+    expect(work).toContain('Projects in use: Kookash');
+    expect(work).toContain('Match2Pay callbacks · 💼 Work › Kookash');
+    expect(work).toContain('KYC test');
+
+    const updated = (await call('update_todo', { id, text: 'Match2Pay: all callbacks', tag: 'personal', project: '' })).content[0].text;
+    expect(updated).toContain('Match2Pay: all callbacks');
+    expect((await readCollection<any>('todos'))[id]).toMatchObject({ text: 'Match2Pay: all callbacks', tag: '🙋 Personal', project: null });
+    expect((await call('update_todo', { id, tag: '' })).content[0].text).toContain('no tag or project');
+    expect((await call('update_todo', { id: 'missing', text: 'x' })).isError).toBe(true);
   });
 
   it('rejects bad dates', async () => {
