@@ -1,8 +1,8 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { POST } from '../api/mcp';
 import { connectorKey } from '../server/auth';
-import { localDateKey } from '../server/homehub';
-import { readCollection, version } from '../server/store';
+import { addDaysKey, localDateKey } from '../server/homehub';
+import { readCollection, version, write } from '../server/store';
 
 // Runs against the in-memory store and the local "dev" password.
 let key = '';
@@ -46,7 +46,7 @@ describe('Claude connector', () => {
   it('lists the tools with the spending categories and to-do tags', async () => {
     const tools = (await rpc('tools/list')).body.result.tools;
     const byName = (n: string) => tools.find((t: { name: string }) => t.name === n);
-    expect(tools.map((t: { name: string }) => t.name)).toEqual(['add_todo', 'list_todos', 'complete_todo', 'update_todo', 'add_expense', 'log_weight']);
+    expect(tools.map((t: { name: string }) => t.name)).toEqual(['add_todo', 'list_todos', 'complete_todo', 'update_todo', 'add_expense', 'log_weight', 'list_events']);
     expect(byName('add_expense').inputSchema.properties.category.enum).toContain('🛒 Groceries');
     expect(byName('add_todo').inputSchema.properties.tag.enum).toEqual(['💼 Work', '🙋 Personal', '🏠 Home']);
   });
@@ -107,5 +107,58 @@ describe('Claude connector', () => {
     await call('log_weight', { kg: 64.24 });
     expect((await readCollection<any>('weights'))[localDateKey(new Date())]).toEqual({ date: localDateKey(new Date()), kg: 64.2 });
     expect((await call('log_weight', { kg: 64, date: 'tomorrow' })).isError).toBe(true);
+  });
+
+  describe('calendar', () => {
+    afterEach(() => { vi.unstubAllGlobals(); });
+    const today = localDateKey(new Date());
+    const tomorrow = addDaysKey(today, 1);
+    const compact = (k: string) => k.replaceAll('-', '');
+    const ics = `BEGIN:VCALENDAR
+VERSION:2.0
+BEGIN:VEVENT
+UID:dentist@test
+SUMMARY:Dentist
+DTSTART;TZID=Europe/London:${compact(today)}T093000
+DTEND;TZID=Europe/London:${compact(today)}T101500
+LOCATION:Harley St
+END:VEVENT
+BEGIN:VEVENT
+UID:trip@test
+SUMMARY:Day off
+DTSTART;VALUE=DATE:${compact(tomorrow)}
+DTEND;VALUE=DATE:${compact(addDaysKey(tomorrow, 1))}
+END:VEVENT
+END:VCALENDAR`;
+
+    it('says when no calendars are linked', async () => {
+      const text = (await call('list_events', {})).content[0].text;
+      expect(text).toContain('No calendars are linked yet');
+    });
+
+    it('lists events day by day with UK times', async () => {
+      await write([{ col: 'settings', id: 'main', value: { calendars: [{ id: 'g', name: 'Google', url: 'webcal://example.com/test.ics' }] } }]);
+      vi.stubGlobal('fetch', async () => new Response(ics));
+      const text = (await call('list_events', { from: 'today', to: 'tomorrow' })).content[0].text;
+      expect(text).toContain('today (');
+      expect(text).toContain('- 09:30–10:15 · Dentist · Harley St · Google');
+      expect(text).toContain('- all day · Day off · Google');
+      expect(text.indexOf('Dentist')).toBeLessThan(text.indexOf('Day off'));
+      // Just today: the day off is not on it.
+      const one = (await call('list_events', {})).content[0].text;
+      expect(one).toContain('Dentist');
+      expect(one).not.toContain('Day off');
+    });
+
+    it('reports a calendar it cannot read, and bad ranges', async () => {
+      await write([{ col: 'settings', id: 'main', value: { calendars: [{ id: 'x', name: 'Work', url: 'https://example.com/broken.ics' }] } }]);
+      vi.stubGlobal('fetch', async () => new Response('nope', { status: 404 }));
+      const text = (await call('list_events', { from: 'tomorrow' })).content[0].text;
+      expect(text).toContain('- nothing');
+      expect(text).toContain('Could not read: Work (Calendar link answered 404)');
+      expect((await call('list_events', { from: 'tomorrow', to: 'today' })).isError).toBe(true);
+      expect((await call('list_events', { from: '2026-01-01', to: '2026-03-01' })).isError).toBe(true);
+      await write([{ col: 'settings', id: 'main', value: null }]);
+    });
   });
 });

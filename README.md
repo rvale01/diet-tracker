@@ -19,7 +19,7 @@ Calendar links (Google "secret address in iCal format", iCloud public calendar l
 
 ## Claude connector
 
-`/api/mcp/<key>` is a small MCP server, so Claude can add, edit, tag and tick off to-dos, and log spending and weigh-ins, when asked in a chat. Copy the link from **Settings → Claude** and add it in Claude as a custom connector with no authentication. The key comes from `DASHBOARD_PASSWORD`, so changing the password changes the link. Tools are in `server/connector.ts`.
+`/api/mcp/<key>` is a small MCP server, so Claude can add, edit, tag and tick off to-dos, log spending and weigh-ins, and read what's on the calendar (`list_events`, the same calendars as the Calendar page), when asked in a chat. Copy the link from **Settings → Claude** and add it in Claude as a custom connector with no authentication. The key comes from `DASHBOARD_PASSWORD`, so changing the password changes the link. Tools are in `server/connector.ts`.
 
 ## Run locally
 
