@@ -1,9 +1,11 @@
-// The Claude connector's tools: add, edit, tag and tick off to-dos, log spending and weigh-ins.
+// The Claude connector's tools: add, edit, tag and tick off to-dos, log spending and weigh-ins, and read the calendar.
 // They write through the same store as the app, so the phone and the board show changes on their next check.
 import { DEFAULT_CATEGORIES } from '../src/lib/categories.js';
 import { matchProject, matchTag, projectsOf, todoTags } from '../src/lib/todoTags.js';
 import type { Expense, Todo, Weight } from '../src/lib/types.js';
-import { addDaysKey, localDateKey } from './homehub.js';
+import { calendarEvents } from './calendar.js';
+import type { CalEvent } from './ics.js';
+import { addDaysKey, localDateKey, localTime } from './homehub.js';
 import { readCollection, settings, write } from './store.js';
 
 /** A problem to report back to Claude (bad input, unknown id), not a server failure. */
@@ -72,6 +74,23 @@ function matchCategory(given: unknown, list: string[]): { category: string; matc
     if (hit) return { category: hit, matched: true };
   }
   return { category: list.find((c) => plain(c) === 'other') ?? list[list.length - 1], matched: !g };
+}
+
+/** Whether an event falls on a UK day, and how to show its time on that day. */
+function onDay(e: CalEvent, day: string): string | null {
+  if (e.allDay) {
+    const end = e.end && e.end > e.start ? e.end : addDaysKey(e.start, 1); // all-day ends are exclusive
+    return e.start <= day && day < end ? 'all day' : null;
+  }
+  const start = new Date(e.start);
+  const end = e.end ? new Date(Math.max(Date.parse(e.end) - 1, start.getTime())) : start;
+  const startKey = localDateKey(start);
+  const endKey = localDateKey(end);
+  if (day < startKey || day > endKey) return null;
+  const endTime = e.end ? localTime(new Date(e.end)) : null;
+  if (day === startKey) return endTime && endKey === day && e.end !== e.start ? `${localTime(start)}–${endTime}` : localTime(start);
+  if (day === endKey && endTime) return `until ${endTime}`;
+  return 'all day';
 }
 
 const writeHints = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
@@ -163,6 +182,19 @@ export async function listTools() {
         required: ['kg'],
       },
       annotations: { ...writeHints, idempotentHint: true },
+    },
+    {
+      name: 'list_events',
+      title: 'List calendar events',
+      description: 'List appointments and events from the calendars on the dashboard\'s Calendar page (the linked Google / iCloud calendars and the family HomeHub calendar), day by day with UK times. Read only. Defaults to today.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          from: { type: 'string', description: 'First day: YYYY-MM-DD, "today" or "tomorrow". Defaults to today.' },
+          to: { type: 'string', description: 'Last day, included: YYYY-MM-DD, "today" or "tomorrow". Defaults to the first day; at most 31 days after it.' },
+        },
+      },
+      annotations: { readOnlyHint: true, openWorldHint: true },
     },
   ];
 }
@@ -257,6 +289,32 @@ export async function callTool(name: string, args: Record<string, unknown>): Pro
       const value: Weight = { date, kg: Math.round(kg * 10) / 10 };
       await write([{ col: 'weights', id: date, value }]);
       return `Logged ${value.kg} kg for ${rel(date)}.`;
+    }
+    case 'list_events': {
+      const t = today();
+      const from = dayKey(args.from, 'from') ?? t;
+      const to = dayKey(args.to, 'to') ?? from;
+      if (to < from) throw new ToolError('"to" is before "from".');
+      if (to > addDaysKey(from, 31)) throw new ToolError('Ask for 31 days at most at a time.');
+      const { events, errors, names, feeds } = await calendarEvents(from, to);
+      const lines = [`Today is ${label(t)} (${t}). Times are UK times.`];
+      if (!feeds && !events.length && !errors.length) {
+        lines.push('No calendars are linked yet: they are added in the dashboard\'s Settings → Calendars.');
+        return lines.join('\n');
+      }
+      for (let day = from; day <= to; day = addDaysKey(day, 1)) {
+        const items = events.map((e) => ({ e, when: onDay(e, day) })).filter((x) => x.when)
+          .sort((a, b) => (a.when === 'all day' ? -1 : 0) - (b.when === 'all day' ? -1 : 0));
+        lines.push('', `${rel(day)}:`);
+        if (!items.length) lines.push('- nothing');
+        for (const { e, when } of items) {
+          lines.push(`- ${when} · ${e.title}${e.location ? ` · ${e.location}` : ''} · ${names[e.source] ?? e.source}`);
+        }
+      }
+      if (errors.length) {
+        lines.push('', `Could not read: ${errors.map((x) => `${names[x.source] ?? x.source} (${x.error})`).join('; ')}.`);
+      }
+      return lines.join('\n');
     }
     default:
       throw new ToolError(`Unknown tool: ${name}`);

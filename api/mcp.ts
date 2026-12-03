@@ -1,5 +1,6 @@
 // POST /api/mcp/<key>: the Claude connector, a small MCP server (Streamable HTTP, stateless, JSON replies).
-// Add the link from Settings → Claude as a custom connector, then ask Claude to add to-dos, spending or weigh-ins.
+// Add the link from Settings → Claude as a custom connector, then ask Claude to add to-dos, spending or weigh-ins,
+// or what's on the calendar.
 // The key can also come as ?key=… or "Authorization: Bearer …". vercel.json rewrites /api/mcp/<key> here.
 import { verifyConnector } from '../server/auth.js';
 import { callTool, listTools } from '../server/connector.js';
@@ -7,7 +8,8 @@ import { callTool, listTools } from '../server/connector.js';
 const LATEST = '2025-06-18';
 const INSTRUCTIONS =
   'The user\'s personal dashboard (phone and kitchen board). Use it when they ask to add, change or tick off to-dos, ' +
-  'log spending, or log a weigh-in. To-dos can have a tag (e.g. work, personal) and a project inside it. ' +
+  'log spending, or log a weigh-in, and to read their calendar (appointments) with list_events. ' +
+  'To-dos can have a tag (e.g. work, personal) and a project inside it. ' +
   'Dates are UK dates; list_todos gives today\'s date and the tags and projects in use.';
 
 type Msg = { jsonrpc?: string; id?: string | number | null; method?: string; params?: any };
