@@ -10,7 +10,7 @@ import WeatherCard from '../components/Weather';
 import { Card } from '../components/ui';
 import { useAgenda } from '../lib/agenda';
 import { addDays, todayKey } from '../lib/dates';
-import { dietActive } from '../lib/diet';
+import { CURRENT, dietActive } from '../lib/diet';
 import { useStore } from '../lib/store';
 
 export default function BoardPage() {
@@ -46,7 +46,7 @@ export default function BoardPage() {
       </div>
       <Card title="Coming up"><div className="scroll"><Agenda days={[t, addDays(t, 1), addDays(t, 2)]} byDay={byDay} /></div></Card>
       <WeatherCard big />
-      {dietActive() ? <Card title="🥋 Winter Arc" className="diet-hero"><MiniQuests /></Card> : <Card title="To-dos"><div className="scroll"><TodoPreview limit={6} /></div></Card>}
+      {dietActive() ? <Card title={`${CURRENT.emoji} ${CURRENT.name}`} className="diet-hero"><MiniQuests /></Card> : <Card title="To-dos"><div className="scroll"><TodoPreview limit={6} /></div></Card>}
       <Card title="Bills this month"><div className="scroll"><BillsDue hideAmount /></div></Card>
       {dietActive() && <Card title="To-dos"><div className="scroll"><TodoPreview limit={6} /></div></Card>}
       <TflCard compact />

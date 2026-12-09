@@ -1,5 +1,5 @@
 // ── Dashboard · Lock Screen widget (Scriptable) ──────────────
-// Shows this month's bills (and the Winter Arc day while it runs) on your Lock Screen.
+// Shows this month's bills (and the diet round's day while it runs) on your Lock Screen.
 //
 // 1. In Scriptable tap +, paste this whole file and name it "Dashboard".
 // 2. Tap ▶ once: it asks for your dashboard password (stored in the iOS Keychain).
@@ -10,7 +10,7 @@
 
 const SITE = 'https://diet-tracker-hazel.vercel.app';
 const KEY = 'dashboard.token';
-const DIET_START = new Date(2026, 10, 9);   // Mon 9 Nov 2026
+const DIET_START = new Date(2027, 0, 11);   // Round 4: Mon 11 Jan 2027 (same as CURRENT in src/lib/diet.ts)
 const DIET_DAYS = 29;
 
 // ── Data ─────────────────────────────────────────────────────
