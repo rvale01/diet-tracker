@@ -8,7 +8,7 @@ import WeatherCard from '../components/Weather';
 import { Card, More } from '../components/ui';
 import { useAgenda } from '../lib/agenda';
 import { addDays, greeting, todayKey } from '../lib/dates';
-import { dietActive } from '../lib/diet';
+import { CURRENT, dietActive } from '../lib/diet';
 import { useStore } from '../lib/store';
 
 export default function TodayPage() {
@@ -31,7 +31,7 @@ export default function TodayPage() {
         </Card>
         <WeatherCard />
       </div>
-      {dietActive() && <Card title="🥋 Winter Arc" action={<More to="/health">Details</More>} className="diet-hero"><MiniQuests /></Card>}
+      {dietActive() && <Card title={`${CURRENT.emoji} ${CURRENT.name}`} action={<More to="/health">Details</More>} className="diet-hero"><MiniQuests /></Card>}
       <div className="grid-2">
         <Card title="Bills this month" action={<More to="/money">Pay</More>}><BillsDue /></Card>
         <Card title="To-dos" action={<More to="/todos" />}><TodoPreview /></Card>

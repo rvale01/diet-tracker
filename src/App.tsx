@@ -6,7 +6,7 @@ import { legacyWrites, markMigrated } from './lib/migrate';
 import { useStore } from './lib/store';
 import BoardPage from './pages/Board';
 import CalendarPage from './pages/Calendar';
-import HealthPage from './pages/Health';
+import HealthPage, { HealthArchivePage } from './pages/Health';
 import LoginPage from './pages/Login';
 import MoneyPage from './pages/Money';
 import SettingsPage from './pages/Settings';
@@ -52,6 +52,7 @@ export default function App() {
         <Route path="/money" element={<MoneyPage />} />
         <Route path="/calendar" element={<CalendarPage />} />
         <Route path="/health" element={<HealthPage />} />
+        <Route path="/health/:id" element={<HealthArchivePage />} />
         <Route path="/todos" element={<TodosPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />

@@ -1,6 +1,6 @@
 # Dashboard
 
-A personal dashboard for the phone and a kitchen tablet: **Today**, **Money** (monthly bills checklist and budget), **Calendar** (Google, iCloud and HomeHub), **Health** (the Winter Arc diet tracker, training timer and weight chart), **To-dos** (with tags such as Work or Personal, and projects inside a tag), and a **kitchen board** at `/board`.
+A personal dashboard for the phone and a kitchen tablet: **Today**, **Money** (monthly bills checklist and budget), **Calendar** (Google, iCloud and HomeHub), **Health** (the diet tracker, training timer and weight chart; finished rounds such as the Winter Arc are kept read-only at `/health/<round>`), **To-dos** (with tags such as Work or Personal, and projects inside a tag), and a **kitchen board** at `/board`.
 
 - React, Vite and TypeScript, deployed on Vercel.
 - Data lives in Upstash Redis (keys start with `pd:`), so the phone and the board stay in sync.
@@ -29,4 +29,4 @@ npm run dev    # http://localhost:5173, password "dev", data kept in memory
 npm test
 ```
 
-The Scriptable widget is in `widget/widget.js`. The spring 2026 challenge is kept at `/spring-2026/`.
+Diet rounds (dates, length, daily phrases) are in `src/lib/diet.ts`: change `CURRENT` to start a new one and add the old one to `ARCHIVED`. The Scriptable widgets are in `widget/` and have the round's start date written in them. The spring 2026 challenge is kept at `/spring-2026/`.
