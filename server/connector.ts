@@ -301,10 +301,25 @@ export async function listTools() {
           value: { type: 'number', description: 'For a count goal: the new value.' },
           add: { type: 'number', description: 'For a count goal: how much to add, e.g. 1 for one more book (negative to take away).' },
           title: { type: 'string', description: 'New title.' },
+          order: { type: 'number', description: 'Its position within its area (1 = first). To reorder a whole area, use reorder_goals.' },
         },
         required: ['id'],
       },
       annotations: { ...writeHints, idempotentHint: false },
+    },
+    {
+      name: 'reorder_goals',
+      title: 'Reorder goals',
+      description: 'Put the goals of one area in a new order on the 2027 page. Pass every goal id of that area, in the order wanted (ids from list_goals); any left out go after them, in their current order.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          area: { type: 'string', description: `The area: ${AREA_NAMES}.` },
+          ids: { type: 'array', items: { type: 'string' }, description: 'Goal ids, first to last.' },
+        },
+        required: ['area', 'ids'],
+      },
+      annotations: { ...writeHints, idempotentHint: true },
     },
     {
       name: 'tick_habit',
@@ -570,6 +585,11 @@ export async function callTool(name: string, args: Record<string, unknown>): Pro
         if (!title || title.length > 140) throw new ToolError('The title must be 1 to 140 characters.');
         next.title = title;
       }
+      if (args.order !== undefined) {
+        const order = num(args.order, 'order');
+        if (order === undefined || order < 0) throw new ToolError('order must be a positive number.');
+        next.order = order;
+      }
       if (args.done !== undefined) {
         if (stored.kind !== 'tick') throw new ToolError(`"${stored.title}" is a ${stored.kind} goal: ${stored.kind === 'count' ? 'use value or add' : stored.kind === 'habit' ? 'use tick_habit' : 'rules are not ticked'}.`);
         next.done = args.done === true;
@@ -590,6 +610,20 @@ export async function callTool(name: string, args: Record<string, unknown>): Pro
       await write(writes);
       const status = next.kind === 'count' ? countText(next) : next.done ? 'done' : 'not done';
       return `Updated "${next.title}": ${status}.${now && !was ? ' Goal complete, so it is on the wins wall too (+60 XP).' : ''}`;
+    }
+    case 'reorder_goals': {
+      const { areas, goals } = await goalData();
+      const area = areaArg(args.area, areas);
+      const inArea = goals.filter((g) => g.area === area);
+      const ids = Array.isArray(args.ids) ? args.ids.map((x) => String(x).trim()) : [];
+      if (!ids.length) throw new ToolError('ids must list the goals in the order wanted.');
+      const unknown = ids.filter((id) => !inArea.some((g) => g.id === id));
+      if (unknown.length) throw new ToolError(`Not goals of that area: ${unknown.join(', ')}. Call list_goals to see the ids.`);
+      const ordered = [...new Set(ids)].map((id) => inArea.find((g) => g.id === id)!);
+      const rest = inArea.filter((g) => !ids.includes(g.id));
+      const { goalsRaw } = await goalData();
+      await write([...ordered, ...rest].map((g, i) => ({ col: 'goals' as const, id: g.id, value: { ...goalsRaw[g.id], order: i + 1 } })));
+      return `New order for ${areas.find((a) => a.id === area)!.name}:\n${[...ordered, ...rest].map((g, i) => `${i + 1}. ${g.title}`).join('\n')}`;
     }
     case 'tick_habit': {
       const id = String(args.id ?? '').trim();
