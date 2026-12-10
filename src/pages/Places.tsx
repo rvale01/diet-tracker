@@ -5,7 +5,7 @@ import { Confetti } from '../components/Confetti';
 import { LondonArt, WorldArt } from '../components/PlacesArt';
 import { Sheet } from '../components/ui';
 import { todayKey, uid } from '../lib/dates';
-import { categoriesOf, categoryOf, mapsUrl, REGIONS, type PlaceList } from '../lib/places';
+import { categoriesOf, categoryOf, mapsUrl, REGIONS, safeLink, type PlaceList } from '../lib/places';
 import { useStore } from '../lib/store';
 import type { Place } from '../lib/types';
 
@@ -147,6 +147,7 @@ function PlaceCard({ p, flash, onDone, onFav, onEdit }: { p: Place; flash: boole
         <button className={`pl-done ${p.done ? 'on' : ''}`} onClick={onDone} aria-pressed={!!p.done}>
           {p.done ? (p.list === 'world' ? '✓ Been there' : '✓ Done') : p.list === 'world' ? 'Been there?' : 'Done it?'}
         </button>
+        {safeLink(p.link) && <a className="pl-link" href={safeLink(p.link)!} target="_blank" rel="noreferrer">Link ↗</a>}
         <a className="pl-link" href={mapsUrl(p)} target="_blank" rel="noreferrer">Map ↗</a>
         <button className="pl-link" onClick={onEdit}>Edit</button>
       </div>
@@ -163,13 +164,14 @@ function PlaceForm({ list, place, onClose }: { list: PlaceList; place: Place | n
   const [region, setRegion] = useState(place?.region ?? REGIONS[0]);
   const [flag, setFlag] = useState(place?.flag ?? '');
   const [note, setNote] = useState(place?.note ?? '');
+  const [link, setLink] = useState(place?.link ?? '');
   const save = (e: FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
     const id = place?.id ?? uid();
     const next: Place = {
       ...(place ?? { id, list, createdAt: Date.now() }), id, list: place?.list ?? list, title: title.trim(), category,
-      where: where.trim() || undefined, note: note.trim() || undefined,
+      where: where.trim() || undefined, note: note.trim() || undefined, link: safeLink(link) ?? undefined,
       ...(list === 'world' ? { region, flag: flag.trim() || undefined } : {}),
     };
     put('places', id, next);
@@ -192,7 +194,8 @@ function PlaceForm({ list, place, onClose }: { list: PlaceList; place: Place | n
           </div>
         )}
         <div className="field"><label htmlFor="pl-note">Note</label><textarea id="pl-note" rows={2} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Why, when, who with…" /></div>
-        <button className="btn primary" disabled={!title.trim()}>{place ? 'Save' : 'Add'}</button>
+        <div className="field"><label htmlFor="pl-link">Link</label><input id="pl-link" type="url" inputMode="url" maxLength={500} value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://…" /></div>
+        <button className="btn primary" disabled={!title.trim() || (!!link.trim() && !safeLink(link))}>{place ? 'Save' : 'Add'}</button>
         {place && <button type="button" className="btn danger" onClick={() => { put('places', place.id, null); onClose(); }}>Delete</button>}
       </form>
     </Sheet>

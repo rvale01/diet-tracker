@@ -27,6 +27,13 @@ export const categoriesOf = (list: PlaceList) => (list === 'london' ? LONDON_CAT
 export const categoryOf = (list: PlaceList, id: string): Category =>
   categoriesOf(list).find((c) => c.id === id) ?? { id, label: id || 'Other', emoji: '📍' };
 
+/** The link if it is a plain https address, else null (links come from chats and screenshots). */
+export function safeLink(v: unknown): string | null {
+  const s = String(v ?? '').trim();
+  if (!/^https:\/\/[^\s]+$/i.test(s) || s.length > 500) return null;
+  try { return new URL(s).protocol === 'https:' ? s : null; } catch { return null; }
+}
+
 /** A Google Maps search for the place. */
 export function mapsUrl(p: Pick<Place, 'list' | 'title' | 'where'>): string {
   const q = [p.title, p.where, p.list === 'london' ? 'London' : ''].filter(Boolean).join(', ');

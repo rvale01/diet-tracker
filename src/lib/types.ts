@@ -67,6 +67,8 @@ export interface Place {
   region?: string;
   flag?: string;
   note?: string;
+  /** A web page for it (https only): its site, a Maps link, the post it came from. */
+  link?: string;
   done?: boolean; doneAt?: string | null;
   fav?: boolean;
 }

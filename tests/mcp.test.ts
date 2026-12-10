@@ -46,7 +46,7 @@ describe('Claude connector', () => {
   it('lists the tools with the spending categories and to-do tags', async () => {
     const tools = (await rpc('tools/list')).body.result.tools;
     const byName = (n: string) => tools.find((t: { name: string }) => t.name === n);
-    expect(tools.map((t: { name: string }) => t.name)).toEqual(['add_todo', 'list_todos', 'complete_todo', 'update_todo', 'add_expense', 'log_weight', 'list_goals', 'log_win', 'update_goal', 'tick_habit', 'add_goal', 'import_goals', 'list_places', 'add_place', 'update_place']);
+    expect(tools.map((t: { name: string }) => t.name)).toEqual(['add_todo', 'list_todos', 'complete_todo', 'update_todo', 'add_expense', 'log_weight', 'list_goals', 'log_win', 'update_goal', 'tick_habit', 'add_goal', 'import_goals', 'list_places', 'add_place', 'add_places', 'update_place']);
     expect(byName('add_expense').inputSchema.properties.category.enum).toContain('🛒 Groceries');
     expect(byName('add_todo').inputSchema.properties.tag.enum).toEqual(['💼 Work', '🙋 Personal', '🏠 Home']);
   });
@@ -166,5 +166,19 @@ describe('Claude connector', () => {
     expect(list).toContain('- [x] ★ Sky Garden at sunset, City (Outdoors)');
     expect(list).toContain('🇯🇵 Kyoto, Japan (Culture & music)');
     expect((await call('list_places', { list: 'world', show: 'done' })).content[0].text).toContain('(none)');
+  });
+
+  it('adds places from a screenshot in one go, with links and done ones', async () => {
+    const out = (await call('add_places', { places: [
+      { list: 'london', title: 'Bao Soho', category: 'food', where: 'Soho', link: 'https://baolondon.com' },
+      { list: 'world', title: 'Malta', category: 'city', where: 'Malta', region: 'Europe', flag: '🇲🇹', done: true },
+      { list: 'london', title: 'sky garden at sunset', category: 'outdoors' },
+    ] })).content[0].text;
+    expect(out).toContain('Added 2: Bao Soho (London); Malta (world, done).');
+    expect(out).toContain('Already there: sky garden at sunset.');
+    expect((await call('add_place', { list: 'london', title: 'X', category: 'food', link: 'javascript:alert(1)' })).isError).toBe(true);
+    const list = (await call('list_places', { list: 'london' })).content[0].text;
+    expect(list).toContain('Bao Soho, Soho (Food) <https://baolondon.com>');
+    expect((await call('list_places', { list: 'world', show: 'done' })).content[0].text).toContain('[x] 🇲🇹 Malta');
   });
 });
