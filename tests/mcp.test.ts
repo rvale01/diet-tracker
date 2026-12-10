@@ -46,7 +46,7 @@ describe('Claude connector', () => {
   it('lists the tools with the spending categories and to-do tags', async () => {
     const tools = (await rpc('tools/list')).body.result.tools;
     const byName = (n: string) => tools.find((t: { name: string }) => t.name === n);
-    expect(tools.map((t: { name: string }) => t.name)).toEqual(['add_todo', 'list_todos', 'complete_todo', 'update_todo', 'add_expense', 'log_weight', 'list_goals', 'log_win', 'update_goal', 'tick_habit', 'add_goal', 'import_goals']);
+    expect(tools.map((t: { name: string }) => t.name)).toEqual(['add_todo', 'list_todos', 'complete_todo', 'update_todo', 'add_expense', 'log_weight', 'list_goals', 'log_win', 'update_goal', 'tick_habit', 'add_goal', 'import_goals', 'list_places', 'add_place', 'update_place']);
     expect(byName('add_expense').inputSchema.properties.category.enum).toContain('🛒 Groceries');
     expect(byName('add_todo').inputSchema.properties.tag.enum).toEqual(['💼 Work', '🙋 Personal', '🏠 Home']);
   });
@@ -151,5 +151,20 @@ describe('Claude connector', () => {
     expect(list).toContain('Habit: Read daily, 1/7 days this week');
     expect(list).toContain('Went back to karate');
     expect(list).toContain('Held a 30s dead hang');
+  });
+
+  it('adds, lists and ticks off places', async () => {
+    expect((await call('add_place', { list: 'london', title: 'Sky Garden at sunset', category: 'outdoors', where: 'City' })).content[0].text).toContain('Added "Sky Garden at sunset"');
+    expect((await call('add_place', { list: 'world', title: 'Kyoto', category: 'culture', where: 'Japan', region: 'Asia', flag: '🇯🇵' })).content[0].text).toContain('the world list');
+    expect((await call('add_place', { list: 'world', title: 'Nowhere', category: 'culture', region: 'Mars' })).isError).toBe(true);
+    expect((await call('add_place', { list: 'london', title: 'X', category: 'beach' })).isError).toBe(true);
+    const places = Object.values(await readCollection<any>('places'));
+    const sky = places.find((p) => p.title === 'Sky Garden at sunset')!;
+    expect((await call('update_place', { id: sky.id, done: true, fav: true })).content[0].text).toContain('done ✓');
+    const list = (await call('list_places', {})).content[0].text;
+    expect(list).toContain('London (1/1 done):');
+    expect(list).toContain('- [x] ★ Sky Garden at sunset, City (Outdoors)');
+    expect(list).toContain('🇯🇵 Kyoto, Japan (Culture & music)');
+    expect((await call('list_places', { list: 'world', show: 'done' })).content[0].text).toContain('(none)');
   });
 });

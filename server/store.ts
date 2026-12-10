@@ -2,7 +2,7 @@
 // phone and the kitchen board never overwrite each other's changes.
 import { getKv } from './kv.js';
 
-export const COLLECTIONS = ['settings', 'meta', 'dietDays', 'sessions', 'weights', 'bills', 'billPayments', 'todos', 'expenses', 'goalAreas', 'goals', 'wins', 'habitDays'] as const;
+export const COLLECTIONS = ['settings', 'meta', 'dietDays', 'sessions', 'weights', 'bills', 'billPayments', 'todos', 'expenses', 'goalAreas', 'goals', 'wins', 'habitDays', 'places'] as const;
 export type Collection = (typeof COLLECTIONS)[number];
 const VERSION = 'pd:version';
 

@@ -1,13 +1,14 @@
 // The Claude connector's tools: add, edit, tag and tick off to-dos, log spending and weigh-ins, and the 2027 goals page
-// (list goals, log wins, tick goals and habits, add goals).
+// (list goals, log wins, tick goals and habits, add goals), and the Places lists (London and the world).
 // They write through the same store as the app, so the phone and the board show changes on their next check.
 import { DEFAULT_CATEGORIES } from '../src/lib/categories.js';
 import {
   areasOf, autoWin, autoWinId, beltOf, byOrder, countText, inSeason, isDone, matchArea, mondayOf, SEASON, streakOf, weekCount, weekKeys,
   withWeight, xpOf, type AreaDef,
 } from '../src/lib/goals.js';
+import { categoriesOf, categoryOf, REGIONS } from '../src/lib/places.js';
 import { matchProject, matchTag, projectsOf, todoTags } from '../src/lib/todoTags.js';
-import type { Expense, Goal, GoalArea, GoalKind, HabitDay, Todo, Weight, Win } from '../src/lib/types.js';
+import type { Expense, Goal, GoalArea, GoalKind, HabitDay, Place, Todo, Weight, Win } from '../src/lib/types.js';
 import { addDaysKey, localDateKey } from './homehub.js';
 import { readCollection, settings, write } from './store.js';
 
@@ -330,6 +331,54 @@ export async function listTools() {
       },
       annotations: writeHints,
     },
+    {
+      name: 'list_places',
+      title: 'List places',
+      description: 'The Places page: things to do in London and places to see in the world, with ids, notes and which ones are done. Call it before update_place, or to suggest what to do next.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          list: { type: 'string', enum: ['london', 'world'], description: 'Only this list. Leave out for both.' },
+          show: { type: 'string', enum: ['todo', 'done', 'all'], description: 'Defaults to all.' },
+        },
+      },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    {
+      name: 'add_place',
+      title: 'Add a place',
+      description: 'Add something to do in London, or a place to see in the world, to the Places page. One call per place.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          list: { type: 'string', enum: ['london', 'world'] },
+          title: { type: 'string', description: 'Short, e.g. "Sky Garden at sunset" or "Kyoto".' },
+          category: { type: 'string', description: `london: ${categoriesOf('london').map((c) => c.id).join(', ')}. world: ${categoriesOf('world').map((c) => c.id).join(', ')}.` },
+          where: { type: 'string', description: 'london: the area. world: the country.' },
+          region: { type: 'string', enum: REGIONS, description: 'world only.' },
+          flag: { type: 'string', description: 'world only: the country\'s flag emoji.' },
+          note: { type: 'string', description: 'One short line: why, when, a tip.' },
+        },
+        required: ['list', 'title', 'category'],
+      },
+      annotations: writeHints,
+    },
+    {
+      name: 'update_place',
+      title: 'Update a place',
+      description: 'Tick off a place (done, or been there), star it, or change its note. Get its id from list_places.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', description: 'The place\'s id from list_places.' },
+          done: { type: 'boolean' },
+          fav: { type: 'boolean', description: 'Star it.' },
+          note: { type: 'string' },
+        },
+        required: ['id'],
+      },
+      annotations: { ...writeHints, idempotentHint: true },
+    },
   ];
 }
 
@@ -553,6 +602,52 @@ export async function callTool(name: string, args: Record<string, unknown>): Pro
       if (writes.length > 200) throw new ToolError('That is too much at once (200 items at most): split it in two calls.');
       await write(writes);
       return `Imported ${added} goal${added === 1 ? '' : 's'}, ${winCount} win${winCount === 1 ? '' : 's'} and ${writes.filter((x) => x.col === 'goalAreas').length} motto${writes.filter((x) => x.col === 'goalAreas').length === 1 ? '' : 's'}${skipped ? `; skipped ${skipped} goal${skipped === 1 ? '' : 's'} already there` : ''}.`;
+    }
+    case 'list_places': {
+      const places = Object.values(await readCollection<Place>('places'));
+      const lists = args.list === 'london' || args.list === 'world' ? [args.list] : ['london', 'world'] as const;
+      const show = args.show === 'todo' || args.show === 'done' ? args.show : 'all';
+      const lines: string[] = [];
+      for (const list of lists) {
+        const items = places.filter((p) => p.list === list && (show === 'all' || (show === 'done' ? !!p.done : !p.done)))
+          .sort((a, b) => a.category.localeCompare(b.category) || b.createdAt - a.createdAt);
+        const total = places.filter((p) => p.list === list);
+        lines.push(`${list === 'london' ? 'London' : 'The world'} (${total.filter((p) => p.done).length}/${total.length} done):`);
+        lines.push(...(items.length ? items.map((p) => `- [${p.done ? 'x' : ' '}] ${p.fav ? '★ ' : ''}${p.flag ? `${p.flag} ` : ''}${p.title}${p.where ? `, ${p.where}` : ''} (${categoryOf(p.list, p.category).label})${p.note ? `: ${p.note}` : ''} · id ${p.id}`) : ['(none)']), '');
+      }
+      return lines.join('\n').trim();
+    }
+    case 'add_place': {
+      const list = args.list === 'world' ? 'world' : args.list === 'london' ? 'london' : null;
+      if (!list) throw new ToolError('list must be london or world.');
+      const title = String(args.title ?? '').trim();
+      if (!title || title.length > 120) throw new ToolError('The title must be 1 to 120 characters.');
+      const category = String(args.category ?? '').trim().toLowerCase();
+      const cats = categoriesOf(list);
+      if (!cats.some((c) => c.id === category)) throw new ToolError(`category must be one of: ${cats.map((c) => c.id).join(', ')}.`);
+      const region = list === 'world' ? String(args.region ?? '') : '';
+      if (list === 'world' && !REGIONS.includes(region)) throw new ToolError(`region must be one of: ${REGIONS.join(', ')}.`);
+      const id = uid();
+      const p: Place = {
+        id, list, title, category, createdAt: Date.now(),
+        ...(args.where ? { where: String(args.where).trim().slice(0, 80) } : {}),
+        ...(args.note ? { note: String(args.note).trim().slice(0, 300) } : {}),
+        ...(list === 'world' ? { region, ...(args.flag ? { flag: String(args.flag).trim().slice(0, 8) } : {}) } : {}),
+      };
+      await write([{ col: 'places', id, value: p }]);
+      return `Added "${title}" to ${list === 'london' ? 'London' : 'the world list'}. (id ${id})`;
+    }
+    case 'update_place': {
+      const id = String(args.id ?? '').trim();
+      const places = await readCollection<Place>('places');
+      const p = places[id];
+      if (!p) throw new ToolError(`No place with id "${id}". Call list_places to see the ids.`);
+      const next: Place = { ...p };
+      if (args.done !== undefined) { next.done = args.done === true; next.doneAt = next.done ? today() : null; }
+      if (args.fav !== undefined) next.fav = args.fav === true;
+      if (args.note !== undefined) next.note = String(args.note).trim().slice(0, 300) || undefined;
+      await write([{ col: 'places', id, value: next }]);
+      return `Updated "${p.title}"${next.done ? ': done ✓' : ''}.`;
     }
     default:
       throw new ToolError(`Unknown tool: ${name}`);

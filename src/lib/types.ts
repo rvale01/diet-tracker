@@ -57,9 +57,23 @@ export interface Win { id: string; text: string; date?: string | null; year?: nu
 /** One per day (id YYYY-MM-DD): the habit goals ticked that day. */
 export interface HabitDay { date: string; ids: string[] }
 
+// ── Places (see src/lib/places.ts) ──
+/** Something to do or see: in London, or anywhere in the world. */
+export interface Place {
+  id: string; list: 'london' | 'world'; title: string; category: string; createdAt: number;
+  /** London: the neighbourhood. World: the country. */
+  where?: string;
+  /** World only: the region it is grouped under. */
+  region?: string;
+  flag?: string;
+  note?: string;
+  done?: boolean; doneAt?: string | null;
+  fav?: boolean;
+}
+
 export interface Data {
   settings: { main?: Settings };
-  meta: { timer?: Timer; migratedDiet?: { at: number }; billsSeeded?: { at: number } } & Record<string, unknown>;
+  meta: { timer?: Timer; migratedDiet?: { at: number }; billsSeeded?: { at: number }; placesSeeded?: { at: number } } & Record<string, unknown>;
   dietDays: Record<string, DietDay>;
   sessions: Record<string, Session>;
   weights: Record<string, Weight>;
@@ -71,6 +85,7 @@ export interface Data {
   goals: Record<string, Goal>;
   wins: Record<string, Win>;
   habitDays: Record<string, HabitDay>;
+  places: Record<string, Place>;
 }
 export type Collection = keyof Data;
 
