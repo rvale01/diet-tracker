@@ -46,7 +46,7 @@ describe('Claude connector', () => {
   it('lists the tools with the spending categories and to-do tags', async () => {
     const tools = (await rpc('tools/list')).body.result.tools;
     const byName = (n: string) => tools.find((t: { name: string }) => t.name === n);
-    expect(tools.map((t: { name: string }) => t.name)).toEqual(['add_todo', 'list_todos', 'complete_todo', 'update_todo', 'add_expense', 'log_weight']);
+    expect(tools.map((t: { name: string }) => t.name)).toEqual(['add_todo', 'list_todos', 'complete_todo', 'update_todo', 'add_expense', 'log_weight', 'list_goals', 'log_win', 'update_goal', 'tick_habit', 'add_goal', 'import_goals']);
     expect(byName('add_expense').inputSchema.properties.category.enum).toContain('🛒 Groceries');
     expect(byName('add_todo').inputSchema.properties.tag.enum).toEqual(['💼 Work', '🙋 Personal', '🏠 Home']);
   });
@@ -107,5 +107,49 @@ describe('Claude connector', () => {
     await call('log_weight', { kg: 64.24 });
     expect((await readCollection<any>('weights'))[localDateKey(new Date())]).toEqual({ date: localDateKey(new Date()), kg: 64.2 });
     expect((await call('log_weight', { kg: 64, date: 'tomorrow' })).isError).toBe(true);
+  });
+
+  it('sets up 2027 goals in bulk, ticks them and logs wins', async () => {
+    const imported = (await call('import_goals', {
+      areas: [{ area: 'physical', quote: 'Strong' }],
+      goals: [
+        { area: 'Physical', title: 'Splits' },
+        { area: 'physical', title: 'Pull-ups', kind: 'count', target: 5, unit: 'pull-ups' },
+        { area: 'physical', title: 'Under 60kg', kind: 'count', start: 65, target: 60, unit: 'kg', source: 'weight' },
+        { area: 'mental', title: 'Read daily', kind: 'habit', target: 7 },
+      ],
+      wins: [{ text: 'Went back to karate', area: 'physical', year: 2026 }],
+    })).content[0].text;
+    expect(imported).toContain('Imported 4 goals, 1 win and 1 motto');
+    expect((await call('import_goals', { goals: [{ area: 'physical', title: 'splits' }] })).content[0].text).toContain('already there');
+    expect((await call('import_goals', { goals: [{ area: 'nowhere', title: 'x' }] })).isError).toBe(true);
+
+    const goals = Object.values(await readCollection<any>('goals'));
+    const id = (title: string) => goals.find((g) => g.title === title)!.id;
+    expect(goals.find((g) => g.title === 'Under 60kg')).toMatchObject({ lower: true, current: 65, source: 'weight' });
+
+    const done = (await call('update_goal', { id: id('Splits'), done: true })).content[0].text;
+    expect(done).toContain('Goal complete');
+    expect((await readCollection<any>('wins'))[`auto-${id('Splits')}`]).toMatchObject({ text: 'Done: Splits', area: 'physical' });
+    await call('update_goal', { id: id('Splits'), done: false });
+    expect((await readCollection<any>('wins'))[`auto-${id('Splits')}`]).toBeUndefined();
+
+    expect((await call('update_goal', { id: id('Pull-ups'), add: 1 })).content[0].text).toContain('1 / 5 pull-ups');
+    expect((await call('update_goal', { id: id('Pull-ups'), done: true })).isError).toBe(true);
+    expect((await call('update_goal', { id: id('Under 60kg'), value: 59 })).isError).toBe(true);
+
+    expect((await call('tick_habit', { id: id('Read daily') })).content[0].text).toContain('1/7 days that week');
+    expect((await readCollection<any>('habitDays'))[localDateKey(new Date())].ids).toContain(id('Read daily'));
+    expect((await call('tick_habit', { id: id('Pull-ups') })).isError).toBe(true);
+
+    expect((await call('log_win', { text: 'First 5k steps', area: 'fitness' })).isError).toBe(true);
+    expect((await call('log_win', { text: 'Held a 30s dead hang', area: 'physical' })).content[0].text).toContain('+10 XP');
+
+    const list = (await call('list_goals', { wins: 'all' })).content[0].text;
+    expect(list).toContain('🥋 Physical ("Strong")');
+    expect(list).toContain('Under 60kg: 64.2 → 60 kg (follows the weigh-ins)'); // the weigh-in logged above
+    expect(list).toContain('Habit: Read daily, 1/7 days this week');
+    expect(list).toContain('Went back to karate');
+    expect(list).toContain('Held a 30s dead hang');
   });
 });

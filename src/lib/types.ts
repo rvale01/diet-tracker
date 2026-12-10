@@ -40,6 +40,23 @@ export interface Todo {
 }
 export interface Expense { id: string; date: string; amount: number; category: string; note: string }
 
+// ── 2027 goals (see src/lib/goals.ts) ──
+/** An area's own settings (id = the area's id). Areas not listed in goals.ts AREAS are custom ones and need a name. */
+export interface GoalArea { name?: string; emoji?: string; quote?: string; order?: number }
+/** tick: done once. count: a number that moves towards target (lower = lower is better, e.g. weight). habit: days per week. rule: a principle, not tracked. */
+export type GoalKind = 'tick' | 'count' | 'habit' | 'rule';
+export interface Goal {
+  id: string; area: string; title: string; kind: GoalKind; order: number; createdAt: number;
+  done?: boolean; doneAt?: string | null;
+  start?: number; current?: number; target?: number; unit?: string; step?: number; lower?: boolean;
+  /** 'weight': the current value is the latest weigh-in from the Health page. */
+  source?: 'weight';
+}
+/** A small (or big) win. Old wins from last year's tracker have only a year. Wins with id "auto-<goal id>" come from finishing a goal. */
+export interface Win { id: string; text: string; date?: string | null; year?: number; area?: string | null; goal?: string | null; createdAt: number }
+/** One per day (id YYYY-MM-DD): the habit goals ticked that day. */
+export interface HabitDay { date: string; ids: string[] }
+
 export interface Data {
   settings: { main?: Settings };
   meta: { timer?: Timer; migratedDiet?: { at: number }; billsSeeded?: { at: number } } & Record<string, unknown>;
@@ -50,6 +67,10 @@ export interface Data {
   billPayments: Record<string, BillPayment>;
   todos: Record<string, Todo>;
   expenses: Record<string, Expense>;
+  goalAreas: Record<string, GoalArea>;
+  goals: Record<string, Goal>;
+  wins: Record<string, Win>;
+  habitDays: Record<string, HabitDay>;
 }
 export type Collection = keyof Data;
 
