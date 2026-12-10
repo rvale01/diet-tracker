@@ -8,7 +8,8 @@ const LATEST = '2025-06-18';
 const INSTRUCTIONS =
   'The user\'s personal dashboard (phone and kitchen board). Use it when they ask to add, change or tick off to-dos, ' +
   'log spending, or log a weigh-in. To-dos can have a tag (e.g. work, personal) and a project inside it. ' +
-  'Dates are UK dates; list_todos gives today\'s date and the tags and projects in use.';
+  'It also holds their 2027 goals page: use list_goals, then log_win, update_goal or tick_habit when they share a win or progress on a goal. ' +
+  'Dates are UK dates; list_todos and list_goals give today\'s date.';
 
 type Msg = { jsonrpc?: string; id?: string | number | null; method?: string; params?: any };
 const ok = (id: Msg['id'], result: unknown) => ({ jsonrpc: '2.0', id, result });

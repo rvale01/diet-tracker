@@ -3,6 +3,7 @@ import { useStore } from '../lib/store';
 
 const LINKS = [
   { to: '/', ico: '🏠', label: 'Today' },
+  { to: '/2027', ico: '🎯', label: '2027' },
   { to: '/money', ico: '💷', label: 'Money' },
   { to: '/calendar', ico: '📅', label: 'Calendar' },
   { to: '/health', ico: '🥋', label: 'Health' },

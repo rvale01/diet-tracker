@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { api, AuthError, getToken, setToken } from './api';
 import type { Collection, Data, Settings } from './types';
 
-const EMPTY: Data = { settings: {}, meta: {}, dietDays: {}, sessions: {}, weights: {}, bills: {}, billPayments: {}, todos: {}, expenses: {} };
+const EMPTY: Data = { settings: {}, meta: {}, dietDays: {}, sessions: {}, weights: {}, bills: {}, billPayments: {}, todos: {}, expenses: {}, goalAreas: {}, goals: {}, wins: {}, habitDays: {} };
 // Check for changes from other devices. The kitchen board runs all day, so it checks less often
 // to stay well inside the database's free plan (shared with HomeHub). Hidden tabs don't check.
 const pollMs = () => (location.pathname.startsWith('/board') ? 60_000 : 10_000);

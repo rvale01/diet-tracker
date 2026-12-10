@@ -1,8 +1,13 @@
-// The Claude connector's tools: add, edit, tag and tick off to-dos, log spending and weigh-ins.
+// The Claude connector's tools: add, edit, tag and tick off to-dos, log spending and weigh-ins, and the 2027 goals page
+// (list goals, log wins, tick goals and habits, add goals).
 // They write through the same store as the app, so the phone and the board show changes on their next check.
 import { DEFAULT_CATEGORIES } from '../src/lib/categories.js';
+import {
+  areasOf, autoWin, autoWinId, beltOf, byOrder, countText, inSeason, isDone, matchArea, mondayOf, SEASON, streakOf, weekCount, weekKeys,
+  withWeight, xpOf, type AreaDef,
+} from '../src/lib/goals.js';
 import { matchProject, matchTag, projectsOf, todoTags } from '../src/lib/todoTags.js';
-import type { Expense, Todo, Weight } from '../src/lib/types.js';
+import type { Expense, Goal, GoalArea, GoalKind, HabitDay, Todo, Weight, Win } from '../src/lib/types.js';
 import { addDaysKey, localDateKey } from './homehub.js';
 import { readCollection, settings, write } from './store.js';
 
@@ -73,6 +78,74 @@ function matchCategory(given: unknown, list: string[]): { category: string; matc
   }
   return { category: list.find((c) => plain(c) === 'other') ?? list[list.length - 1], matched: !g };
 }
+
+
+// ── 2027 goals ──
+async function goalData() {
+  const [areasRaw, goalsRaw, winsRaw, days, weightsRaw] = await Promise.all([
+    readCollection<GoalArea>('goalAreas'), readCollection<Goal>('goals'), readCollection<Win>('wins'),
+    readCollection<HabitDay>('habitDays'), readCollection<Weight>('weights'),
+  ]);
+  const areas = areasOf(areasRaw);
+  const weights = Object.values(weightsRaw);
+  const goals = Object.values(goalsRaw).map((g) => withWeight(g, weights)).sort(byOrder(areas));
+  return { areasRaw, areas, goals, goalsRaw, wins: Object.values(winsRaw), days };
+}
+
+function areaArg(value: unknown, areas: AreaDef[]): string {
+  const s = String(value ?? '').trim();
+  const hit = s ? matchArea(s, areas) : null;
+  if (!hit) throw new ToolError(`${s ? `There is no "${s}" area` : 'The area is missing'}. The areas are: ${areas.map((a) => a.name).join(', ')}.`);
+  return hit;
+}
+
+const KINDS: GoalKind[] = ['tick', 'count', 'habit', 'rule'];
+const num = (v: unknown, field: string): number | undefined => {
+  if (v === undefined || v === null || v === '') return undefined;
+  const n = typeof v === 'number' ? v : parseFloat(String(v).replace(',', '.'));
+  if (!Number.isFinite(n)) throw new ToolError(`${field} must be a number.`);
+  return n;
+};
+
+/** Checks a new goal and fills in its defaults. */
+function newGoal(args: Record<string, unknown>, areas: AreaDef[], order: number): Goal {
+  const title = String(args.title ?? '').trim();
+  if (!title) throw new ToolError('The goal title is empty.');
+  if (title.length > 140) throw new ToolError('The goal title is too long (140 characters at most).');
+  const kind = String(args.kind ?? 'tick') as GoalKind;
+  if (!KINDS.includes(kind)) throw new ToolError(`kind must be one of: ${KINDS.join(', ')}.`);
+  const g: Goal = { id: uid(), area: areaArg(args.area, areas), title, kind, order, createdAt: Date.now() };
+  if (kind === 'tick') g.done = false;
+  if (kind === 'count') {
+    const target = num(args.target, 'target');
+    if (target === undefined) throw new ToolError('A count goal needs a target number.');
+    const start = num(args.start, 'start') ?? 0;
+    g.start = start; g.current = num(args.current, 'current') ?? start; g.target = target;
+    g.step = num(args.step, 'step') ?? 1;
+    g.lower = args.lower === true || target < start;
+    if (args.unit) g.unit = String(args.unit).trim().slice(0, 20);
+    if (args.source === 'weight') g.source = 'weight';
+  }
+  if (kind === 'habit') {
+    const days = num(args.target, 'target') ?? 7;
+    if (!(days >= 1 && days <= 7)) throw new ToolError('A habit\'s target is days per week, 1 to 7.');
+    g.target = Math.round(days);
+  }
+  return g;
+}
+
+function goalLine(g: Goal, days: Record<string, HabitDay>, monday: string): string {
+  if (g.kind === 'tick') return `- [${g.done ? 'x' : ' '}] ${g.title}${g.done && g.doneAt ? ` (done ${label(g.doneAt)})` : ''} · id ${g.id}`;
+  if (g.kind === 'count') return `- ${isDone(g) ? '[x] ' : ''}${g.title}: ${countText(g)}${g.source === 'weight' ? ' (follows the weigh-ins)' : ''} · id ${g.id}`;
+  if (g.kind === 'habit') {
+    const ticked = weekKeys(monday).filter((k) => days[k]?.ids?.includes(g.id)).map((k) => label(k).split(' ')[0]);
+    return `- Habit: ${g.title}, ${weekCount(days, g.id, monday)}/${g.target ?? 7} days this week${ticked.length ? ` (${ticked.join(', ')})` : ''} · id ${g.id}`;
+  }
+  return `- Rule: ${g.title} · id ${g.id}`;
+}
+
+const winLine = (w: Win, areas: AreaDef[]) =>
+  `- ${w.date ? label(w.date) : w.year ?? ''}: ${w.text}${w.area ? ` (${areas.find((a) => a.id === w.area)?.name ?? w.area})` : ''}`;
 
 const writeHints = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
 
@@ -164,8 +237,103 @@ export async function listTools() {
       },
       annotations: { ...writeHints, idempotentHint: true },
     },
+    {
+      name: 'list_goals',
+      title: 'List 2027 goals',
+      description: 'The 2027 goals page: every goal with its id, area and progress, this week\'s habit ticks, the karate belt and XP, and wins. Call it before update_goal or tick_habit, and for a weekly review.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          wins: { type: 'string', enum: ['week', 'season', 'all'], description: 'Which wins to list: this week\'s (default), the whole season\'s, or all, including last year\'s.' },
+        },
+      },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    {
+      name: 'log_win',
+      title: 'Log a win',
+      description: 'Add a win, big or small, to the 2027 page\'s wins wall (and its XP). One call per win.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          text: { type: 'string', description: 'The win, short, in the user\'s words.' },
+          area: { type: 'string', description: `Optional area: ${AREA_NAMES}.` },
+          date: { type: 'string', description: 'YYYY-MM-DD, "today" or "yesterday". Defaults to today.' },
+        },
+        required: ['text'],
+      },
+      annotations: writeHints,
+    },
+    {
+      name: 'update_goal',
+      title: 'Update a goal',
+      description: 'Tick off (or un-tick) a goal, set or add to a counter (books read, pull-ups…), or rename it. Get its id from list_goals. Finishing a goal adds a win by itself.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', description: 'The goal\'s id from list_goals.' },
+          done: { type: 'boolean', description: 'For a tick goal: true to tick it off, false to un-tick.' },
+          value: { type: 'number', description: 'For a count goal: the new value.' },
+          add: { type: 'number', description: 'For a count goal: how much to add, e.g. 1 for one more book (negative to take away).' },
+          title: { type: 'string', description: 'New title.' },
+        },
+        required: ['id'],
+      },
+      annotations: { ...writeHints, idempotentHint: false },
+    },
+    {
+      name: 'tick_habit',
+      title: 'Tick a habit',
+      description: 'Tick (or un-tick) a weekly habit for a day. Get its id from list_goals.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', description: 'The habit\'s id from list_goals.' },
+          date: { type: 'string', description: 'YYYY-MM-DD, "today" or "yesterday". Defaults to today.' },
+          done: { type: 'boolean', description: 'false to un-tick. Defaults to true.' },
+        },
+        required: ['id'],
+      },
+      annotations: { ...writeHints, idempotentHint: true },
+    },
+    {
+      name: 'add_goal',
+      title: 'Add a goal',
+      description: 'Add one goal to an area of the 2027 page. kinds: tick (done once), count (a number towards a target), habit (days per week), rule (a principle, not tracked).',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          area: { type: 'string', description: `The area: ${AREA_NAMES}.` },
+          title: { type: 'string', description: 'The goal, short.' },
+          kind: { type: 'string', enum: KINDS, description: 'Defaults to tick.' },
+          target: { type: 'number', description: 'count: the number to reach. habit: days per week (1-7).' },
+          start: { type: 'number', description: 'count: where it starts (default 0). A target below start means lower is better, e.g. weight.' },
+          unit: { type: 'string', description: 'count: unit, e.g. books, kg.' },
+          step: { type: 'number', description: 'count: how much + and − move it on the page (default 1).' },
+          source: { type: 'string', enum: ['weight'], description: 'count: "weight" makes it follow the weigh-ins on the Health page.' },
+        },
+        required: ['area', 'title'],
+      },
+      annotations: writeHints,
+    },
+    {
+      name: 'import_goals',
+      title: 'Set up goals in bulk',
+      description: 'Set up many things on the 2027 page at once: area mottos, goals (same fields as add_goal) and wins (e.g. last year\'s, with year instead of date). Only adds: a goal whose title is already in that area is skipped.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          areas: { type: 'array', items: { type: 'object', properties: { area: { type: 'string' }, quote: { type: 'string' } }, required: ['area'] } },
+          goals: { type: 'array', items: { type: 'object', properties: { area: { type: 'string' }, title: { type: 'string' }, kind: { type: 'string', enum: KINDS }, target: { type: 'number' }, start: { type: 'number' }, unit: { type: 'string' }, step: { type: 'number' }, source: { type: 'string', enum: ['weight'] } }, required: ['area', 'title'] } },
+          wins: { type: 'array', items: { type: 'object', properties: { text: { type: 'string' }, area: { type: 'string' }, date: { type: 'string' }, year: { type: 'number' } }, required: ['text'] } },
+        },
+      },
+      annotations: writeHints,
+    },
   ];
 }
+
+const AREA_NAMES = areasOf({}).map((a) => a.name).join(', ');
 
 export async function callTool(name: string, args: Record<string, unknown>): Promise<string> {
   switch (name) {
@@ -257,6 +425,134 @@ export async function callTool(name: string, args: Record<string, unknown>): Pro
       const value: Weight = { date, kg: Math.round(kg * 10) / 10 };
       await write([{ col: 'weights', id: date, value }]);
       return `Logged ${value.kg} kg for ${rel(date)}.`;
+    }
+    case 'list_goals': {
+      const { areas, goals, wins, days } = await goalData();
+      const t = today(), monday = mondayOf(t);
+      const xp = xpOf(goals, wins, days), b = beltOf(xp);
+      const counted = goals.filter((g) => g.kind === 'tick' || g.kind === 'count');
+      const lines = [
+        `Today is ${label(t)} (${t}). Season ${SEASON}; everything since 1 Dec 2026 counts (pre-season).`,
+        `Belt: ${b.belt.name} (${xp} XP${b.next ? `, ${b.toNext} to ${b.next.name}` : ''}). Streak: ${streakOf(days, wins, t)} days. Goals done: ${counted.filter(isDone).length}/${counted.length}.`,
+      ];
+      for (const a of areas) {
+        const list = goals.filter((g) => g.area === a.id);
+        lines.push('', `${a.emoji} ${a.name}${a.quote ? ` ("${a.quote}")` : ''} · area id ${a.id}`, ...(list.length ? list.map((g) => goalLine(g, days, monday)) : ['(no goals)']));
+      }
+      const which = args.wins === 'all' ? 'all' : args.wins === 'season' ? 'season' : 'week';
+      const shown = wins
+        .filter((w) => which === 'all' || (which === 'season' ? inSeason(w.date) : !!w.date && w.date >= monday && w.date <= t))
+        .sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '') || (b.year ?? 0) - (a.year ?? 0) || b.createdAt - a.createdAt);
+      lines.push('', `Wins (${which === 'week' ? 'this week' : which === 'season' ? 'this season' : 'all'}, ${shown.length}):`, ...(shown.length ? shown.map((w) => winLine(w, areas)) : ['(none)']));
+      return lines.join('\n');
+    }
+    case 'log_win': {
+      const text = String(args.text ?? '').trim();
+      if (!text) throw new ToolError('The win is empty.');
+      if (text.length > 200) throw new ToolError('The win is too long (200 characters at most).');
+      const { areas } = await goalData();
+      const area = args.area ? areaArg(args.area, areas) : null;
+      const date = dayKey(args.date, 'date') ?? today();
+      if (date > today()) throw new ToolError('A win can\'t be in the future.');
+      const id = uid();
+      await write([{ col: 'wins', id, value: { id, text, date, area, createdAt: Date.now() } satisfies Win }]);
+      return `Logged the win "${text}" for ${rel(date)}${area ? ` (${areas.find((a) => a.id === area)!.name})` : ''}. +10 XP.`;
+    }
+    case 'update_goal': {
+      const id = String(args.id ?? '').trim();
+      const { goalsRaw, goals } = await goalData();
+      const stored = goalsRaw[id];
+      if (!stored) throw new ToolError(`No goal with id "${id}". Call list_goals to see the ids.`);
+      const shown = goals.find((g) => g.id === id)!;
+      const next: Goal = { ...stored };
+      if (args.title !== undefined) {
+        const title = String(args.title).trim();
+        if (!title || title.length > 140) throw new ToolError('The title must be 1 to 140 characters.');
+        next.title = title;
+      }
+      if (args.done !== undefined) {
+        if (stored.kind !== 'tick') throw new ToolError(`"${stored.title}" is a ${stored.kind} goal: ${stored.kind === 'count' ? 'use value or add' : stored.kind === 'habit' ? 'use tick_habit' : 'rules are not ticked'}.`);
+        next.done = args.done === true;
+      }
+      const value = num(args.value, 'value'), add = num(args.add, 'add');
+      if (value !== undefined || add !== undefined) {
+        if (stored.kind !== 'count') throw new ToolError(`"${stored.title}" is not a count goal.`);
+        if (stored.source === 'weight') throw new ToolError(`"${stored.title}" follows the weigh-ins: use log_weight instead.`);
+        next.current = Math.round(((value ?? Number(stored.current ?? stored.start ?? 0)) + (add ?? 0)) * 100) / 100;
+      }
+      const was = isDone(shown), now = stored.source === 'weight' ? was : isDone(next);
+      const writes: { col: 'goals' | 'wins'; id: string; value: unknown }[] = [];
+      if (now !== was) {
+        next.doneAt = now ? today() : null;
+        writes.push({ col: 'wins', id: autoWinId(id), value: now ? autoWin(next, today(), Date.now()) : null });
+      }
+      writes.unshift({ col: 'goals', id, value: next });
+      await write(writes);
+      const status = next.kind === 'count' ? countText(next) : next.done ? 'done' : 'not done';
+      return `Updated "${next.title}": ${status}.${now && !was ? ' Goal complete, so it is on the wins wall too (+60 XP).' : ''}`;
+    }
+    case 'tick_habit': {
+      const id = String(args.id ?? '').trim();
+      const { goalsRaw, days } = await goalData();
+      const g = goalsRaw[id];
+      if (!g) throw new ToolError(`No goal with id "${id}". Call list_goals to see the ids.`);
+      if (g.kind !== 'habit') throw new ToolError(`"${g.title}" is not a habit.`);
+      const date = dayKey(args.date, 'date') ?? today();
+      if (date > today()) throw new ToolError('A habit can\'t be ticked in the future.');
+      const on = args.done !== false;
+      const ids = (days[date]?.ids ?? []).filter((x) => x !== id);
+      if (on) ids.push(id);
+      await write([{ col: 'habitDays', id: date, value: ids.length ? { date, ids } satisfies HabitDay : null }]);
+      const n = weekCount({ ...days, [date]: { date, ids } }, id, mondayOf(date));
+      return `${on ? 'Ticked' : 'Un-ticked'} "${g.title}" for ${rel(date)}: ${n}/${g.target ?? 7} days that week.`;
+    }
+    case 'add_goal': {
+      const { areas, goals } = await goalData();
+      const area = areaArg(args.area, areas);
+      const g = newGoal(args, areas, Math.max(0, ...goals.filter((x) => x.area === area).map((x) => x.order)) + 1);
+      await write([{ col: 'goals', id: g.id, value: g }]);
+      return `Added "${g.title}" to ${areas.find((a) => a.id === g.area)!.name}. (id ${g.id})`;
+    }
+    case 'import_goals': {
+      const { areas, areasRaw, goals } = await goalData();
+      const writes: { col: 'goalAreas' | 'goals' | 'wins'; id: string; value: unknown }[] = [];
+      const list = (v: unknown, field: string) => {
+        if (v === undefined) return [] as Record<string, unknown>[];
+        if (!Array.isArray(v) || v.length > 150) throw new ToolError(`${field} must be a list of at most 150 items.`);
+        return v as Record<string, unknown>[];
+      };
+      for (const a of list(args.areas, 'areas')) {
+        const id = areaArg(a.area, areas);
+        if (a.quote !== undefined) writes.push({ col: 'goalAreas', id, value: { ...areasRaw[id], quote: String(a.quote).trim().slice(0, 160) } });
+      }
+      const titles = new Set(goals.map((g) => `${g.area}|${g.title.toLowerCase()}`));
+      const orders: Record<string, number> = {};
+      let added = 0, skipped = 0;
+      for (const item of list(args.goals, 'goals')) {
+        const area = areaArg(item.area, areas);
+        const key = `${area}|${String(item.title ?? '').trim().toLowerCase()}`;
+        if (titles.has(key)) { skipped++; continue; }
+        orders[area] ??= Math.max(0, ...goals.filter((g) => g.area === area).map((g) => g.order));
+        const g = newGoal(item, areas, ++orders[area]);
+        g.id = `${g.id}${added}`;
+        titles.add(key);
+        writes.push({ col: 'goals', id: g.id, value: g });
+        added++;
+      }
+      let winCount = 0;
+      for (const w of list(args.wins, 'wins')) {
+        const text = String(w.text ?? '').trim().slice(0, 200);
+        if (!text) continue;
+        const date = w.date ? dayKey(w.date, 'date') : null;
+        const year = num(w.year, 'year');
+        const id = `${uid()}${winCount}`;
+        writes.push({ col: 'wins', id, value: { id, text, date, ...(year && !date ? { year } : {}), area: w.area ? areaArg(w.area, areas) : null, createdAt: Date.now() - winCount } satisfies Win });
+        winCount++;
+      }
+      if (!writes.length) return skipped ? `Nothing new: all ${skipped} goals were already there.` : 'Nothing to import.';
+      if (writes.length > 200) throw new ToolError('That is too much at once (200 items at most): split it in two calls.');
+      await write(writes);
+      return `Imported ${added} goal${added === 1 ? '' : 's'}, ${winCount} win${winCount === 1 ? '' : 's'} and ${writes.filter((x) => x.col === 'goalAreas').length} motto${writes.filter((x) => x.col === 'goalAreas').length === 1 ? '' : 's'}${skipped ? `; skipped ${skipped} goal${skipped === 1 ? '' : 's'} already there` : ''}.`;
     }
     default:
       throw new ToolError(`Unknown tool: ${name}`);
