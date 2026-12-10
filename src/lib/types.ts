@@ -75,7 +75,7 @@ export interface Place {
 
 export interface Data {
   settings: { main?: Settings };
-  meta: { timer?: Timer; migratedDiet?: { at: number }; billsSeeded?: { at: number }; placesSeeded?: { at: number } } & Record<string, unknown>;
+  meta: { timer?: Timer; migratedDiet?: { at: number }; billsSeeded?: { at: number }; placesSeeded?: { at: number; v?: number } } & Record<string, unknown>;
   dietDays: Record<string, DietDay>;
   sessions: Record<string, Session>;
   weights: Record<string, Weight>;
