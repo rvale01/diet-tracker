@@ -6,10 +6,12 @@ export type PlaceList = Place['list'];
 export interface Category { id: string; label: string; emoji: string }
 
 export const LONDON_CATEGORIES: Category[] = [
+  { id: 'sights', label: 'Sights', emoji: '🏰' },
   { id: 'music', label: 'Opera & music', emoji: '🎻' },
   { id: 'culture', label: 'Culture', emoji: '🏛️' },
   { id: 'food', label: 'Food', emoji: '🍽️' },
   { id: 'coffee', label: 'Coffee', emoji: '☕' },
+  { id: 'shopping', label: 'Shopping & markets', emoji: '🛍️' },
   { id: 'outdoors', label: 'Outdoors', emoji: '🌳' },
   { id: 'experience', label: 'Experiences', emoji: '✨' },
   { id: 'daytrip', label: 'Day trips', emoji: '🚆' },
@@ -26,6 +28,13 @@ export const REGIONS = ['Europe', 'Asia', 'Americas', 'Africa & Middle East', 'O
 export const categoriesOf = (list: PlaceList) => (list === 'london' ? LONDON_CATEGORIES : WORLD_CATEGORIES);
 export const categoryOf = (list: PlaceList, id: string): Category =>
   categoriesOf(list).find((c) => c.id === id) ?? { id, label: id || 'Other', emoji: '📍' };
+
+/** The link if it is a plain https address, else null (links come from chats and screenshots). */
+export function safeLink(v: unknown): string | null {
+  const s = String(v ?? '').trim();
+  if (!/^https:\/\/[^\s]+$/i.test(s) || s.length > 500) return null;
+  try { return new URL(s).protocol === 'https:' ? s : null; } catch { return null; }
+}
 
 /** A Google Maps search for the place. */
 export function mapsUrl(p: Pick<Place, 'list' | 'title' | 'where'>): string {
@@ -89,6 +98,52 @@ const LONDON: Idea[] = [
   ['ldn-whitstable', 'daytrip', 'Oysters in Whitstable', 'Kent', 'Seafront oysters and a sunset.'],
 ];
 
+/** Added in version 2: the London classics, so places already visited can be ticked off. */
+const LONDON_CLASSICS: Idea[] = [
+  ['ldn-tower', 'sights', 'The Tower of London and the Crown Jewels', 'Tower Hill', 'Join a Yeoman Warder tour; go at opening for a short queue at the jewels.'],
+  ['ldn-towerbridge', 'sights', "Tower Bridge's glass floor", 'Tower Bridge', 'Walk over the river 42 metres up.'],
+  ['ldn-westminster', 'sights', 'Westminster Abbey', 'Westminster', 'Coronations since 1066.'],
+  ['ldn-parliament', 'sights', 'The Houses of Parliament and Big Ben', 'Westminster', 'A guided tour inside, or watch a debate from the gallery.'],
+  ['ldn-stpauls', 'sights', "St Paul's Cathedral", 'City of London', 'The Whispering Gallery, if you fancy the stairs.'],
+  ['ldn-buckingham', 'sights', 'Buckingham Palace State Rooms', "St James's", 'Open in the summer only.'],
+  ['ldn-guards', 'sights', 'Changing of the Guard', 'Buckingham Palace', 'Get there early for a spot at the railings.'],
+  ['ldn-eye', 'sights', 'The London Eye', 'South Bank', 'Go at sunset.'],
+  ['ldn-shard', 'sights', 'The View from The Shard', 'London Bridge', 'The highest view in London.'],
+  ['ldn-greenwich', 'sights', 'Cutty Sark and the Royal Observatory', 'Greenwich', 'Stand on the Prime Meridian.'],
+  ['ldn-britishmuseum', 'culture', 'The British Museum', 'Bloomsbury', 'Free. The Rosetta Stone and the Parthenon sculptures.'],
+  ['ldn-nationalgallery', 'culture', 'The National Gallery', 'Trafalgar Square', "Free. Van Gogh's Sunflowers."],
+  ['ldn-npg', 'culture', 'The National Portrait Gallery', 'Trafalgar Square', 'Free, next door to the National Gallery.'],
+  ['ldn-nhm', 'culture', 'The Natural History Museum', 'South Kensington', 'Free. The blue whale in Hintze Hall.'],
+  ['ldn-tatebritain', 'culture', 'Tate Britain', 'Pimlico', 'Free. The Turner galleries.'],
+  ['ldn-churchill', 'culture', 'Churchill War Rooms', 'Westminster', 'The bunker where the war was run.'],
+  ['ldn-ra', 'culture', 'The Royal Academy Summer Exhibition', 'Piccadilly', 'June to August.'],
+  ['ldn-docklands', 'culture', 'Museum of London Docklands', 'Canary Wharf', 'Free. The story of the river and the docks.'],
+  ['ldn-designmuseum', 'culture', 'The Design Museum', 'Kensington', 'Under a swooping concrete roof.'],
+  ['ldn-westend', 'music', 'A West End musical', 'Theatreland', 'The TKTS booth in Leicester Square has same-day deals.'],
+  ['ldn-chinatown', 'food', 'Chinatown', 'Soho', 'Dim sum, bubble tea and the gates on Gerrard Street.'],
+  ['ldn-beigel', 'food', 'Beigel Bake', 'Brick Lane', 'Salt beef bagel, open around the clock.'],
+  ['ldn-mercato', 'food', 'Mercato Metropolitano', 'Elephant & Castle', 'A big indoor food market.'],
+  ['ldn-sketch', 'food', 'Afternoon tea at Sketch', 'Mayfair', 'For the rooms as much as the cakes.'],
+  ['ldn-liberty', 'shopping', 'Liberty', 'Carnaby', 'The Tudor-style department store.'],
+  ['ldn-harrods', 'shopping', 'The Harrods food halls', 'Knightsbridge', 'Look, then maybe buy one thing.'],
+  ['ldn-selfridges', 'shopping', 'Selfridges', 'Oxford Street', 'The window displays at Christmas.'],
+  ['ldn-portobello', 'shopping', 'Portobello Road Market', 'Notting Hill', 'Saturdays for the antiques.'],
+  ['ldn-camden', 'shopping', 'Camden Market', 'Camden', 'Street food and vintage by the canal lock.'],
+  ['ldn-spitalfields', 'shopping', 'Old Spitalfields Market', 'Spitalfields', 'Makers and vintage under a Victorian roof.'],
+  ['ldn-leadenhall', 'shopping', 'Leadenhall Market', 'City of London', 'A painted Victorian arcade.'],
+  ['ldn-coaldrops', 'shopping', 'Coal Drops Yard', "King's Cross", 'Shops in old coal sheds, by the canal.'],
+  ['ldn-hydepark', 'outdoors', 'Hyde Park and the Serpentine', 'Hyde Park', 'Winter Wonderland from late November.'],
+  ['ldn-kyoto', 'outdoors', 'The Kyoto Garden', 'Holland Park', 'A Japanese garden, with peacocks.'],
+  ['ldn-stjames', 'outdoors', "The pelicans in St James's Park", "St James's", 'With Buckingham Palace at the end of the lake.'],
+  ['ldn-crossrail', 'outdoors', 'Crossrail Place Roof Garden', 'Canary Wharf', 'Free, under a timber lattice roof.'],
+  ['ldn-battersea', 'outdoors', 'Battersea Power Station', 'Battersea', 'Lift 109 up the chimney, then the riverside.'],
+  ['ldn-southbank', 'outdoors', 'The South Bank walk', 'Westminster to Tower Bridge', 'The classic riverside walk, with the Christmas market in winter.'],
+  ['ldn-cablecar', 'experience', 'The cable car over the Thames', 'Greenwich Peninsula', 'Ten minutes over the river.'],
+  ['ldn-somerset', 'experience', 'Skating at Somerset House', 'Strand', 'Winter only.'],
+  ['ldn-hamptoncourt', 'daytrip', 'Hampton Court Palace', 'Richmond upon Thames', "Henry VIII's palace and the maze."],
+  ['ldn-wbstudio', 'daytrip', 'The Warner Bros. Studio Tour', 'Leavesden', 'The Making of Harry Potter.'],
+];
+
 const WORLD: WorldIdea[] = [
   ['w-vienna', 'culture', 'Vienna', 'Austria', '🇦🇹', 'Europe', 'Standing places at the State Opera, and a slow morning in a coffee house.'],
   ['w-salzburg', 'culture', 'Salzburg', 'Austria', '🇦🇹', 'Europe', "Mozart's city, at its best during the summer festival."],
@@ -128,10 +183,15 @@ const WORLD: WorldIdea[] = [
   ['w-nz', 'nature', 'Milford Sound', 'New Zealand', '🇳🇿', 'Oceania', 'Fiords, waterfalls and the road there.'],
 ];
 
-/** Ideas added once, on first load. Ids are fixed, so they are never added twice. */
-export function starterPlaces(now = Date.now()): Place[] {
+/** Bump when ideas are added; first load adds the ideas newer than the version already added. */
+export const PLACES_VERSION = 2;
+
+/** Ideas added on first load, and again whenever PLACES_VERSION grows (only the new ones). Ids are fixed, so nothing is added twice. */
+export function starterPlaces(since = 0, now = Date.now()): Place[] {
+  const london = (ideas: Idea[]) => ideas.map(([id, category, title, where, note], i): Place => ({ id, list: 'london', category, title, where, note, createdAt: now - i }));
   return [
-    ...LONDON.map(([id, category, title, where, note], i): Place => ({ id, list: 'london', category, title, where, note, createdAt: now - i })),
-    ...WORLD.map(([id, category, title, where, flag, region, note], i): Place => ({ id, list: 'world', category, title, where, flag, region, note, createdAt: now - i })),
+    ...(since < 1 ? london(LONDON) : []),
+    ...(since < 1 ? WORLD.map(([id, category, title, where, flag, region, note], i): Place => ({ id, list: 'world', category, title, where, flag, region, note, createdAt: now - i })) : []),
+    ...(since < 2 ? london(LONDON_CLASSICS).map((p) => ({ ...p, createdAt: p.createdAt - 1000 })) : []),
   ];
 }

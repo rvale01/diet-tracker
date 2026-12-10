@@ -67,13 +67,15 @@ export interface Place {
   region?: string;
   flag?: string;
   note?: string;
+  /** A web page for it (https only): its site, a Maps link, the post it came from. */
+  link?: string;
   done?: boolean; doneAt?: string | null;
   fav?: boolean;
 }
 
 export interface Data {
   settings: { main?: Settings };
-  meta: { timer?: Timer; migratedDiet?: { at: number }; billsSeeded?: { at: number }; placesSeeded?: { at: number } } & Record<string, unknown>;
+  meta: { timer?: Timer; migratedDiet?: { at: number }; billsSeeded?: { at: number }; placesSeeded?: { at: number; v?: number } } & Record<string, unknown>;
   dietDays: Record<string, DietDay>;
   sessions: Record<string, Session>;
   weights: Record<string, Weight>;

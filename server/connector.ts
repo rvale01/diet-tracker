@@ -6,7 +6,7 @@ import {
   areasOf, autoWin, autoWinId, beltOf, byOrder, countText, inSeason, isDone, matchArea, mondayOf, SEASON, streakOf, weekCount, weekKeys,
   withWeight, xpOf, type AreaDef,
 } from '../src/lib/goals.js';
-import { categoriesOf, categoryOf, REGIONS } from '../src/lib/places.js';
+import { categoriesOf, categoryOf, REGIONS, safeLink } from '../src/lib/places.js';
 import { matchProject, matchTag, projectsOf, todoTags } from '../src/lib/todoTags.js';
 import type { Expense, Goal, GoalArea, GoalKind, HabitDay, Place, Todo, Weight, Win } from '../src/lib/types.js';
 import { addDaysKey, localDateKey } from './homehub.js';
@@ -147,6 +147,30 @@ function goalLine(g: Goal, days: Record<string, HabitDay>, monday: string): stri
 
 const winLine = (w: Win, areas: AreaDef[]) =>
   `- ${w.date ? label(w.date) : w.year ?? ''}: ${w.text}${w.area ? ` (${areas.find((a) => a.id === w.area)?.name ?? w.area})` : ''}`;
+
+/** Checks a new place (from add_place or one item of add_places) and fills in its defaults. */
+function newPlace(args: Record<string, unknown>, n = 0): Place {
+  const list = args.list === 'world' ? 'world' : args.list === 'london' ? 'london' : null;
+  if (!list) throw new ToolError('list must be london or world.');
+  const title = String(args.title ?? '').trim();
+  if (!title || title.length > 120) throw new ToolError('The title must be 1 to 120 characters.');
+  const category = String(args.category ?? '').trim().toLowerCase();
+  const cats = categoriesOf(list);
+  if (!cats.some((c) => c.id === category)) throw new ToolError(`"${title}": category must be one of: ${cats.map((c) => c.id).join(', ')}.`);
+  const region = list === 'world' ? String(args.region ?? '') : '';
+  if (list === 'world' && !REGIONS.includes(region)) throw new ToolError(`"${title}": region must be one of: ${REGIONS.join(', ')}.`);
+  const link = args.link ? safeLink(args.link) : null;
+  if (args.link && !link) throw new ToolError(`"${title}": the link must be an https address.`);
+  const done = args.done === true;
+  return {
+    id: `${uid()}${n || ''}`, list, title, category, createdAt: Date.now() - n,
+    ...(args.where ? { where: String(args.where).trim().slice(0, 80) } : {}),
+    ...(args.note ? { note: String(args.note).trim().slice(0, 300) } : {}),
+    ...(link ? { link } : {}),
+    ...(done ? { done, doneAt: today() } : {}),
+    ...(list === 'world' ? { region, ...(args.flag ? { flag: String(args.flag).trim().slice(0, 8) } : {}) } : {}),
+  };
+}
 
 const writeHints = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
 
@@ -347,7 +371,7 @@ export async function listTools() {
     {
       name: 'add_place',
       title: 'Add a place',
-      description: 'Add something to do in London, or a place to see in the world, to the Places page. One call per place.',
+      description: 'Add something to do in London, or a place to see in the world, to the Places page. Use it when the user names a place, or shares a screenshot, photo or link of one (a restaurant, café, show, museum, city…): work out what and where it is from the image or page, and fill in the fields. For several places at once use add_places.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -358,8 +382,34 @@ export async function listTools() {
           region: { type: 'string', enum: REGIONS, description: 'world only.' },
           flag: { type: 'string', description: 'world only: the country\'s flag emoji.' },
           note: { type: 'string', description: 'One short line: why, when, a tip.' },
+          link: { type: 'string', description: 'Optional https link: its website, a Maps link, or the post it came from.' },
+          done: { type: 'boolean', description: 'true if the user has already been.' },
         },
         required: ['list', 'title', 'category'],
+      },
+      annotations: writeHints,
+    },
+    {
+      name: 'add_places',
+      title: 'Add several places',
+      description: 'Add several places at once (up to 30), e.g. from a screenshot of a list or a guide. Each item takes the same fields as add_place. Places already on that list with the same title are skipped.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          places: {
+            type: 'array', maxItems: 30,
+            items: {
+              type: 'object',
+              properties: {
+                list: { type: 'string', enum: ['london', 'world'] }, title: { type: 'string' }, category: { type: 'string' },
+                where: { type: 'string' }, region: { type: 'string', enum: REGIONS }, flag: { type: 'string' }, note: { type: 'string' },
+                link: { type: 'string' }, done: { type: 'boolean' },
+              },
+              required: ['list', 'title', 'category'],
+            },
+          },
+        },
+        required: ['places'],
       },
       annotations: writeHints,
     },
@@ -374,6 +424,7 @@ export async function listTools() {
           done: { type: 'boolean' },
           fav: { type: 'boolean', description: 'Star it.' },
           note: { type: 'string' },
+          link: { type: 'string', description: 'An https link, or empty to remove it.' },
         },
         required: ['id'],
       },
@@ -613,29 +664,32 @@ export async function callTool(name: string, args: Record<string, unknown>): Pro
           .sort((a, b) => a.category.localeCompare(b.category) || b.createdAt - a.createdAt);
         const total = places.filter((p) => p.list === list);
         lines.push(`${list === 'london' ? 'London' : 'The world'} (${total.filter((p) => p.done).length}/${total.length} done):`);
-        lines.push(...(items.length ? items.map((p) => `- [${p.done ? 'x' : ' '}] ${p.fav ? '★ ' : ''}${p.flag ? `${p.flag} ` : ''}${p.title}${p.where ? `, ${p.where}` : ''} (${categoryOf(p.list, p.category).label})${p.note ? `: ${p.note}` : ''} · id ${p.id}`) : ['(none)']), '');
+        lines.push(...(items.length ? items.map((p) => `- [${p.done ? 'x' : ' '}] ${p.fav ? '★ ' : ''}${p.flag ? `${p.flag} ` : ''}${p.title}${p.where ? `, ${p.where}` : ''} (${categoryOf(p.list, p.category).label})${p.note ? `: ${p.note}` : ''}${p.link ? ` <${p.link}>` : ''} · id ${p.id}`) : ['(none)']), '');
       }
       return lines.join('\n').trim();
     }
     case 'add_place': {
-      const list = args.list === 'world' ? 'world' : args.list === 'london' ? 'london' : null;
-      if (!list) throw new ToolError('list must be london or world.');
-      const title = String(args.title ?? '').trim();
-      if (!title || title.length > 120) throw new ToolError('The title must be 1 to 120 characters.');
-      const category = String(args.category ?? '').trim().toLowerCase();
-      const cats = categoriesOf(list);
-      if (!cats.some((c) => c.id === category)) throw new ToolError(`category must be one of: ${cats.map((c) => c.id).join(', ')}.`);
-      const region = list === 'world' ? String(args.region ?? '') : '';
-      if (list === 'world' && !REGIONS.includes(region)) throw new ToolError(`region must be one of: ${REGIONS.join(', ')}.`);
-      const id = uid();
-      const p: Place = {
-        id, list, title, category, createdAt: Date.now(),
-        ...(args.where ? { where: String(args.where).trim().slice(0, 80) } : {}),
-        ...(args.note ? { note: String(args.note).trim().slice(0, 300) } : {}),
-        ...(list === 'world' ? { region, ...(args.flag ? { flag: String(args.flag).trim().slice(0, 8) } : {}) } : {}),
-      };
-      await write([{ col: 'places', id, value: p }]);
-      return `Added "${title}" to ${list === 'london' ? 'London' : 'the world list'}. (id ${id})`;
+      const p = newPlace(args);
+      await write([{ col: 'places', id: p.id, value: p }]);
+      return `Added "${p.title}" to ${p.list === 'london' ? 'London' : 'the world list'}${p.done ? ', ticked off' : ''}. (id ${p.id})`;
+    }
+    case 'add_places': {
+      const items = Array.isArray(args.places) ? (args.places as Record<string, unknown>[]) : [];
+      if (!items.length || items.length > 30) throw new ToolError('places must be a list of 1 to 30 places.');
+      const existing = Object.values(await readCollection<Place>('places'));
+      const seen = new Set(existing.map((p) => `${p.list}|${p.title.trim().toLowerCase()}`));
+      const added: Place[] = [], skipped: string[] = [];
+      items.forEach((item, i) => {
+        const p = newPlace(item, i);
+        const key = `${p.list}|${p.title.toLowerCase()}`;
+        if (seen.has(key)) { skipped.push(p.title); return; }
+        seen.add(key); added.push(p);
+      });
+      if (added.length) await write(added.map((p) => ({ col: 'places' as const, id: p.id, value: p })));
+      return [
+        added.length ? `Added ${added.length}: ${added.map((p) => `${p.title} (${p.list === 'london' ? 'London' : 'world'}${p.done ? ', done' : ''})`).join('; ')}.` : 'Nothing new to add.',
+        skipped.length ? `Already there: ${skipped.join(', ')}.` : '',
+      ].filter(Boolean).join(' ');
     }
     case 'update_place': {
       const id = String(args.id ?? '').trim();
@@ -646,6 +700,11 @@ export async function callTool(name: string, args: Record<string, unknown>): Pro
       if (args.done !== undefined) { next.done = args.done === true; next.doneAt = next.done ? today() : null; }
       if (args.fav !== undefined) next.fav = args.fav === true;
       if (args.note !== undefined) next.note = String(args.note).trim().slice(0, 300) || undefined;
+      if (args.link !== undefined) {
+        const link = safeLink(args.link);
+        if (args.link && !link) throw new ToolError('The link must be an https address.');
+        next.link = link ?? undefined;
+      }
       await write([{ col: 'places', id, value: next }]);
       return `Updated "${p.title}"${next.done ? ': done ✓' : ''}.`;
     }

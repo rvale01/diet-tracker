@@ -2,7 +2,8 @@ import { useEffect } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import Layout from './components/Layout';
 import { starterBills } from './lib/bills';
-import { starterPlaces } from './lib/places';
+import { PLACES_VERSION, starterPlaces } from './lib/places';
+import type { Place } from './lib/types';
 import { legacyWrites, markMigrated } from './lib/migrate';
 import { useStore } from './lib/store';
 import BoardPage from './pages/Board';
@@ -16,6 +17,10 @@ import SettingsPage from './pages/Settings';
 import TodayPage from './pages/Today';
 import TodosPage from './pages/Todos';
 
+/** A place with the same title is already on that list (e.g. added by hand or by Claude). */
+const titleTaken = (places: Record<string, Place>, p: Place) =>
+  Object.values(places).some((x) => x.list === p.list && x.title.trim().toLowerCase() === p.title.trim().toLowerCase());
+
 export default function App() {
   const { status, data, putMany, error, retry, signOut } = useStore();
 
@@ -27,10 +32,11 @@ export default function App() {
       for (const b of starterBills()) if (!data.bills[b.id]) writes.push({ col: 'bills', id: b.id, value: b });
       writes.push({ col: 'meta', id: 'billsSeeded', value: { at: Date.now() } });
     }
-    // Ideas for London and the world, added once. Deleting one later won't bring it back.
-    if (!data.meta.placesSeeded) {
-      for (const p of starterPlaces()) if (!data.places[p.id]) writes.push({ col: 'places', id: p.id, value: p });
-      writes.push({ col: 'meta', id: 'placesSeeded', value: { at: Date.now() } });
+    // Ideas for London and the world, added once per version. Deleting one later won't bring it back.
+    const placesV = data.meta.placesSeeded ? data.meta.placesSeeded.v ?? 1 : 0;
+    if (placesV < PLACES_VERSION) {
+      for (const p of starterPlaces(placesV)) if (!data.places[p.id] && !titleTaken(data.places, p)) writes.push({ col: 'places', id: p.id, value: p });
+      writes.push({ col: 'meta', id: 'placesSeeded', value: { at: Date.now(), v: PLACES_VERSION } });
     }
     if (writes.length) putMany(writes);
     markMigrated();
