@@ -2,11 +2,13 @@ import { useEffect } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import Layout from './components/Layout';
 import { starterBills } from './lib/bills';
+import { starterPlaces } from './lib/places';
 import { legacyWrites, markMigrated } from './lib/migrate';
 import { useStore } from './lib/store';
 import BoardPage from './pages/Board';
 import CalendarPage from './pages/Calendar';
 import GoalsPage from './pages/Goals';
+import PlacesPage from './pages/Places';
 import HealthPage, { HealthArchivePage } from './pages/Health';
 import LoginPage from './pages/Login';
 import MoneyPage from './pages/Money';
@@ -24,6 +26,11 @@ export default function App() {
     if (!data.meta.billsSeeded) {
       for (const b of starterBills()) if (!data.bills[b.id]) writes.push({ col: 'bills', id: b.id, value: b });
       writes.push({ col: 'meta', id: 'billsSeeded', value: { at: Date.now() } });
+    }
+    // Ideas for London and the world, added once. Deleting one later won't bring it back.
+    if (!data.meta.placesSeeded) {
+      for (const p of starterPlaces()) if (!data.places[p.id]) writes.push({ col: 'places', id: p.id, value: p });
+      writes.push({ col: 'meta', id: 'placesSeeded', value: { at: Date.now() } });
     }
     if (writes.length) putMany(writes);
     markMigrated();
@@ -51,6 +58,7 @@ export default function App() {
       <Route element={<Layout />}>
         <Route index element={<TodayPage />} />
         <Route path="/2027" element={<GoalsPage />} />
+        <Route path="/places" element={<PlacesPage />} />
         <Route path="/money" element={<MoneyPage />} />
         <Route path="/calendar" element={<CalendarPage />} />
         <Route path="/health" element={<HealthPage />} />

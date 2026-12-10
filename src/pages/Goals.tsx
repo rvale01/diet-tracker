@@ -1,6 +1,7 @@
 // 2027: goals by area, weekly habits, a win log and karate belts for XP. Data: goalAreas, goals, wins, habitDays.
 // Finishing a goal adds an automatic win ("auto-<id>"); the Claude connector does the same (server/connector.ts).
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
+import { Confetti } from '../components/Confetti';
 import { AreaArt, BeltKnot, HeroArt } from '../components/GoalArt';
 import { Sheet } from '../components/ui';
 import { fmtDay, keyOf, todayKey, uid } from '../lib/dates';
@@ -380,19 +381,5 @@ function EditArea({ area, goals, onClose }: { area: AreaDef; goals: Goal[]; onCl
         <button className="btn primary" disabled={!title.trim()}>Add goal</button>
       </form>
     </Sheet>
-  );
-}
-
-const COLORS = ['#f472b6', '#facc15', '#2dd4bf', '#60a5fa', '#a78bfa', '#fb923c', '#4ade80'];
-function Confetti({ text }: { text: string }) {
-  const bits = useMemo(() => Array.from({ length: 36 }, (_, i) => ({
-    c: COLORS[i % COLORS.length], x: Math.round(Math.cos(i * 2.4) * (90 + (i % 5) * 34)), y: Math.round(-80 - (i % 7) * 26 + Math.sin(i) * 30),
-    r: (i * 47) % 360, d: (i % 6) * 0.03,
-  })), []);
-  return (
-    <div className="y27-fx" aria-live="polite">
-      {bits.map((b, i) => <i key={i} style={{ '--c': b.c, '--x': `${b.x}px`, '--y': `${b.y}px`, '--rot': `${b.r}deg`, animationDelay: `${b.d}s` } as CSSProperties} />)}
-      <span className="y27-fx-text">{text}</span>
-    </div>
   );
 }
