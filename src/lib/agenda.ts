@@ -9,6 +9,8 @@ import type { CalEvent } from './types';
 export interface AgendaItem {
   key: string; day: string; title: string; time: string | null; sort: string;
   color: string; location: string | null; source: string; kind: 'event' | 'bill' | 'familyBill';
+  /** Set on events that cover more than one day: this is day n of `of`, from `first` to `last`. */
+  span?: { n: number; of: number; first: string; last: string };
 }
 
 export function useSources() {
@@ -21,11 +23,13 @@ export function useSources() {
 }
 
 function eventItems(e: CalEvent, color: string): AgendaItem[] {
-  return eventDays(e).map((day, i) => {
+  const days = eventDays(e);
+  return days.map((day, i) => {
     const time = e.allDay ? null : i === 0 ? fmtTime(e.start) : null;
     return {
       key: `${e.id}|${day}`, day, title: e.title, time, sort: time ?? '00:00',
       color, location: e.location, source: e.source, kind: 'event',
+      span: days.length > 1 ? { n: i + 1, of: days.length, first: days[0], last: days[days.length - 1] } : undefined,
     };
   });
 }

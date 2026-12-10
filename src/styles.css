@@ -81,8 +81,11 @@ input[type=checkbox] { width: auto; }
 .page-head .sub { color: var(--muted); font-size: 0.9rem; margin-top: 0.15rem; }
 
 @media (min-width: 900px) {
+  /* fixed, not sticky: html/body have overflow-x: hidden, which makes body a scroll container
+     that never scrolls itself, so a sticky nav stuck to it and slid away with the page. */
+  .app { padding-left: 210px; }
   .nav {
-    position: sticky; top: 0; bottom: auto; right: auto; height: 100vh; width: 210px; flex-direction: column;
+    position: fixed; top: 0; bottom: 0; left: 0; right: auto; height: auto; width: 210px; flex-direction: column; overflow-y: auto;
     justify-content: flex-start; gap: 0.2rem; padding: 1.4rem 0.8rem; border-top: none; border-right: 1px solid var(--border);
   }
   .nav .brand { display: flex; align-items: center; gap: 0.6rem; font-weight: 800; font-size: 1.05rem; padding: 0 0.6rem 1.2rem; color: var(--text); }
@@ -179,11 +182,35 @@ a.list-row { color: var(--text); }
 .hour .r { color: var(--blue); font-size: 0.66rem; }
 .days5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.35rem; margin-top: 0.6rem; text-align: center; font-size: 0.78rem; }
 
-.event { display: flex; gap: 0.7rem; padding: 0.55rem 0; align-items: flex-start; }
-.event .bar { width: 4px; align-self: stretch; border-radius: 4px; flex-shrink: 0; }
-.event .time { width: 3.4rem; flex-shrink: 0; color: var(--muted); font-size: 0.82rem; font-weight: 700; padding-top: 0.05rem; }
-.event .title { font-weight: 600; font-size: 0.95rem; }
-.event .loc { color: var(--faint); font-size: 0.78rem; margin-top: 0.1rem; }
+/* ── Agenda (Today, Calendar, Board) ──
+   Margins rather than flex gap here: the kitchen frames run Chrome 49, which has no flex gap. */
+.agenda-day { display: flex; align-items: flex-start; padding: 0.8rem 0; border-top: 1px solid rgba(255,255,255,.06); }
+.agenda > .agenda-day:first-child { padding-top: 0; border-top: none; }
+.agenda-day:last-child { padding-bottom: 0; }
+.agenda-month + .agenda-day { border-top: none; padding-top: 0.4rem; }
+.day-badge { width: 2.7rem; flex-shrink: 0; margin-right: 0.85rem; display: flex; flex-direction: column; align-items: center; }
+.day-badge .wd { font-size: 0.64rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); line-height: 1.2; }
+.day-badge .dn {
+  width: 2.1rem; height: 2.1rem; margin-top: 0.1rem; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 1.25rem; font-weight: 800; font-variant-numeric: tabular-nums;
+}
+.agenda-day.today .wd { color: var(--blue); }
+.agenda-day.today .dn { background: var(--blue); color: var(--bg); }
+.agenda-month {
+  display: flex; align-items: center; padding: 0.9rem 0 0.4rem; border-top: 1px solid rgba(255,255,255,.06);
+  font-size: 0.72rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--blue);
+}
+.agenda-events { flex: 1; min-width: 0; }
+.agenda-events > * + * { margin-top: 0.35rem; }
+.agenda-events > .empty { padding: 0.55rem 0; }
+.ev { display: flex; align-items: flex-start; padding: 0.45rem 0.7rem; border-radius: 0.55rem; border-left: 3px solid var(--faint); background: rgba(255,255,255,.035); }
+.ev > * + * { margin-left: 0.7rem; }
+.ev .time { width: 2.6rem; flex-shrink: 0; color: var(--muted); font-size: 0.82rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.35rem; }
+.ev .body { flex: 1; min-width: 0; }
+.ev .title { font-weight: 600; font-size: 0.93rem; line-height: 1.35rem; overflow-wrap: anywhere; }
+.ev .loc { color: var(--faint); font-size: 0.78rem; margin-top: 0.05rem; }
+.ev .tag { flex-shrink: 0; color: var(--muted); font-size: 0.7rem; font-weight: 700; line-height: 1.35rem; white-space: nowrap; }
 .day-label { font-size: 0.75rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin-top: 0.6rem; }
 .day-label:first-child { margin-top: 0; }
 
@@ -299,7 +326,8 @@ a.list-row { color: var(--text); }
 .board-clock { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .board-clock .time { font-size: clamp(3rem, 7vw, 5.5rem); font-weight: 800; letter-spacing: -0.03em; line-height: 1; font-variant-numeric: tabular-nums; }
 .board-clock .date { font-size: 1.4rem; color: var(--muted); font-weight: 600; }
-.board .event .title { font-size: 1.05rem; }
+.board .ev .title { font-size: 1.05rem; }
+.board .day-badge .dn { font-size: 1.4rem; }
 .board .scroll { overflow-y: auto; flex: 1; min-height: 0; }
 .board-exit { position: fixed; top: 0.5rem; right: 0.5rem; opacity: .25; }
 @media (max-width: 899px) {
