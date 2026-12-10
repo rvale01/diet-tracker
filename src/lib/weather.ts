@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 
 export interface Weather {
   current: { temp: number; feels: number; code: number; wind: number; isDay: boolean };
-  hourly: { time: string; temp: number; rain: number; code: number }[];
+  hourly: { time: string; temp: number; rain: number; code: number; isDay: boolean }[];
   daily: { date: string; max: number; min: number; rain: number; code: number }[];
   at: number;
 }
@@ -36,12 +36,12 @@ export function useWeather(loc: { lat: number; lon: number } | undefined) {
         u.search = new URLSearchParams({
           latitude: String(loc.lat), longitude: String(loc.lon), timezone: 'auto', forecast_days: '5',
           current: 'temperature_2m,apparent_temperature,weather_code,wind_speed_10m,is_day',
-          hourly: 'temperature_2m,precipitation_probability,weather_code',
+          hourly: 'temperature_2m,precipitation_probability,weather_code,is_day',
           daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max',
         }).toString();
         const j = await (await fetch(u)).json();
         const nowHour = new Date(); nowHour.setMinutes(0, 0, 0);
-        const hourly = (j.hourly.time as string[]).map((t, i) => ({ time: t, temp: j.hourly.temperature_2m[i], rain: j.hourly.precipitation_probability[i] ?? 0, code: j.hourly.weather_code[i] }))
+        const hourly = (j.hourly.time as string[]).map((t, i) => ({ time: t, temp: j.hourly.temperature_2m[i], rain: j.hourly.precipitation_probability[i] ?? 0, code: j.hourly.weather_code[i], isDay: j.hourly.is_day?.[i] !== 0 }))
           .filter((h) => new Date(h.time) >= nowHour).slice(0, 12);
         const data: Weather = {
           current: { temp: j.current.temperature_2m, feels: j.current.apparent_temperature, code: j.current.weather_code, wind: j.current.wind_speed_10m, isDay: !!j.current.is_day },
