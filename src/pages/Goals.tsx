@@ -314,7 +314,7 @@ function WinCard({ w, i, emoji, label, onRemove, trophy }: { w: Win; i: number; 
   );
 }
 
-function LogWin({ areas, onClose, onSave }: { areas: AreaDef[]; onClose: () => void; onSave: (text: string, area: string | null, date: string) => void }) {
+export function LogWin({ areas, onClose, onSave }: { areas: AreaDef[]; onClose: () => void; onSave: (text: string, area: string | null, date: string) => void }) {
   const [text, setText] = useState('');
   const [area, setArea] = useState('');
   const [date, setDate] = useState(todayKey());

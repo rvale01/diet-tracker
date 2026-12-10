@@ -3,12 +3,12 @@
 import type { ReactNode } from 'react';
 
 /** Small seeded random, so the stars stay in the same place on every render. */
-function seeded(seed: number) {
+export function seeded(seed: number) {
   let s = seed;
   return () => (s = (s * 16807) % 2147483647) / 2147483647;
 }
 
-function Stars({ n, w, h, seed, max = 1.6 }: { n: number; w: number; h: number; seed: number; max?: number }) {
+export function Stars({ n, w, h, seed, max = 1.6 }: { n: number; w: number; h: number; seed: number; max?: number }) {
   const r = seeded(seed);
   return (
     <g>
