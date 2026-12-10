@@ -335,7 +335,15 @@ function LogWin({ areas, onClose, onSave }: { areas: AreaDef[]; onClose: () => v
 }
 
 function EditArea({ area, goals, onClose }: { area: AreaDef; goals: Goal[]; onClose: () => void }) {
-  const { data, put } = useStore();
+  const { data, put, putMany } = useStore();
+  /** Moves a goal one place up or down, renumbering the area so the order is always 1, 2, 3… */
+  const move = (i: number, dir: -1 | 1) => {
+    const j = i + dir;
+    if (j < 0 || j >= goals.length) return;
+    const next = goals.slice();
+    [next[i], next[j]] = [next[j], next[i]];
+    putMany(next.map((g, k) => ({ col: 'goals' as const, id: g.id, value: { ...g, order: k + 1 } })).filter((w, k) => goals[k].id !== w.id || goals[k].order !== k + 1));
+  };
   const [quote, setQuote] = useState(area.quote ?? '');
   const [title, setTitle] = useState('');
   const [kind, setKind] = useState<GoalKind>('tick');
@@ -358,8 +366,12 @@ function EditArea({ area, goals, onClose }: { area: AreaDef; goals: Goal[]; onCl
     <Sheet title={`${area.emoji} ${area.name}`} onClose={onClose}>
       <div className="field"><label htmlFor="area-quote">Motto</label><input id="area-quote" value={quote} maxLength={160} onChange={(e) => setQuote(e.target.value)} onBlur={saveQuote} placeholder="A line that gets you going" /></div>
       <div className="list">
-        {goals.map((g) => (
+        {goals.map((g, i) => (
           <div className="list-row" key={g.id}>
+            <span className="y27-move">
+              <button className="icon-btn" onClick={() => move(i, -1)} disabled={i === 0} aria-label={`Move ${g.title} up`}>↑</button>
+              <button className="icon-btn" onClick={() => move(i, 1)} disabled={i === goals.length - 1} aria-label={`Move ${g.title} down`}>↓</button>
+            </span>
             <input defaultValue={g.title} maxLength={140} aria-label="Goal" onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== g.title) put('goals', g.id, { ...g, title: v }); }} />
             <span className="chip">{g.kind === 'tick' ? 'once' : g.kind === 'count' ? `to ${fmtNum(Number(g.target))}` : g.kind === 'habit' ? `${g.target}×/wk` : 'rule'}</span>
             <button className="icon-btn" onClick={() => put('goals', g.id, null)} aria-label={`Delete ${g.title}`}>✕</button>

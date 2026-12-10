@@ -46,7 +46,7 @@ describe('Claude connector', () => {
   it('lists the tools with the spending categories and to-do tags', async () => {
     const tools = (await rpc('tools/list')).body.result.tools;
     const byName = (n: string) => tools.find((t: { name: string }) => t.name === n);
-    expect(tools.map((t: { name: string }) => t.name)).toEqual(['add_todo', 'list_todos', 'complete_todo', 'update_todo', 'add_expense', 'log_weight', 'list_goals', 'log_win', 'update_goal', 'tick_habit', 'add_goal', 'import_goals', 'list_places', 'add_place', 'add_places', 'update_place']);
+    expect(tools.map((t: { name: string }) => t.name)).toEqual(['add_todo', 'list_todos', 'complete_todo', 'update_todo', 'add_expense', 'log_weight', 'list_goals', 'log_win', 'update_goal', 'reorder_goals', 'tick_habit', 'add_goal', 'import_goals', 'list_places', 'add_place', 'add_places', 'update_place']);
     expect(byName('add_expense').inputSchema.properties.category.enum).toContain('🛒 Groceries');
     expect(byName('add_todo').inputSchema.properties.tag.enum).toEqual(['💼 Work', '🙋 Personal', '🏠 Home']);
   });
@@ -180,5 +180,17 @@ describe('Claude connector', () => {
     const list = (await call('list_places', { list: 'london' })).content[0].text;
     expect(list).toContain('Bao Soho, Soho (Food) <https://baolondon.com>');
     expect((await call('list_places', { list: 'world', show: 'done' })).content[0].text).toContain('[x] 🇲🇹 Malta');
+  });
+
+  it('reorders the goals of an area', async () => {
+    await call('import_goals', { goals: [{ area: 'career', title: 'A' }, { area: 'career', title: 'B' }, { area: 'career', title: 'C' }] });
+    const goals = Object.values(await readCollection<any>('goals')).filter((g) => g.area === 'career');
+    const id = (t: string) => goals.find((g) => g.title === t)!.id;
+    const out = (await call('reorder_goals', { area: 'Career', ids: [id('C'), id('A')] })).content[0].text;
+    expect(out).toContain('1. C\n2. A\n3. B');
+    const after = await readCollection<any>('goals');
+    expect([after[id('C')].order, after[id('A')].order, after[id('B')].order]).toEqual([1, 2, 3]);
+    expect((await call('reorder_goals', { area: 'career', ids: ['nope'] })).isError).toBe(true);
+    expect((await call('update_goal', { id: id('B'), order: 0.5 })).content[0].text).toContain('Updated "B"');
   });
 });
