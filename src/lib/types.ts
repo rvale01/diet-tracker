@@ -49,8 +49,10 @@ export interface Goal {
   id: string; area: string; title: string; kind: GoalKind; order: number; createdAt: number;
   done?: boolean; doneAt?: string | null;
   start?: number; current?: number; target?: number; unit?: string; step?: number; lower?: boolean;
-  /** 'weight': the current value is the latest weigh-in from the Health page. */
-  source?: 'weight';
+  /** 'weight': the current value is the latest weigh-in from the Health page. 'loan': it is the balance of the loan below (Money page). */
+  source?: 'weight' | 'loan';
+  /** With source 'loan': the loan's id. */
+  loan?: string;
 }
 /** A small (or big) win. Old wins from last year's tracker have only a year. Wins with id "auto-<goal id>" come from finishing a goal. */
 export interface Win { id: string; text: string; date?: string | null; year?: number; area?: string | null; goal?: string | null; createdAt: number }
@@ -73,6 +75,34 @@ export interface Place {
   fav?: boolean;
 }
 
+// ── Loans (see src/lib/loans.ts) ──
+/** A balance on a date, as the lender's page showed it. */
+export interface LoanPoint { date: string; balance: number }
+/** One loan or debt, paid down over time. Balances are in its own currency. */
+export interface Loan {
+  id: string; name: string; emoji: string;
+  /** '£', '€' or '$'. */
+  currency: string;
+  balance: number;
+  /** The date the balance is from (YYYY-MM-DD). */
+  asOf: string;
+  /** Interest rate, % a year. */
+  rate?: number;
+  /** The usual monthly payment (for a student loan, what comes off the payslip). */
+  monthly?: number;
+  /** The next payment's date. */
+  nextDate?: string | null;
+  /** What was borrowed, if known. */
+  original?: number;
+  /** One short line, e.g. the plan or the lender. */
+  note?: string;
+  /** The lender's summary for the year so far, e.g. a tax year: regular payments, extra payments and interest added. */
+  year?: { label: string; regular?: number; extra?: number; interest?: number };
+  /** Every balance logged, oldest first. */
+  history: LoanPoint[];
+  order: number; createdAt: number;
+}
+
 export interface Data {
   settings: { main?: Settings };
   meta: { timer?: Timer; migratedDiet?: { at: number }; billsSeeded?: { at: number }; placesSeeded?: { at: number; v?: number } } & Record<string, unknown>;
@@ -88,6 +118,7 @@ export interface Data {
   wins: Record<string, Win>;
   habitDays: Record<string, HabitDay>;
   places: Record<string, Place>;
+  loans: Record<string, Loan>;
 }
 export type Collection = keyof Data;
 

@@ -16,7 +16,7 @@ import { useAgenda, type AgendaItem } from '../lib/agenda';
 import { monthBills, thisMonth } from '../lib/bills';
 import { addDays, greeting, pad, todayKey, uid } from '../lib/dates';
 import { CURRENT, dietActive } from '../lib/diet';
-import { areasOf, beltOf, byOrder, mondayOf, streakOf, weekCount, withWeight, XP, xpOf } from '../lib/goals';
+import { areasOf, beltOf, byOrder, mondayOf, streakOf, weekCount, withLive, XP, xpOf } from '../lib/goals';
 import { categoryOf, mapsUrl, safeLink } from '../lib/places';
 import { useStore } from '../lib/store';
 import { describe, useWeather } from '../lib/weather';
@@ -145,7 +145,7 @@ function YearCard({ today, onWin, celebrate }: { today: string; onWin: () => voi
   const { data, put } = useStore();
   const areas = useMemo(() => areasOf(data.goalAreas), [data.goalAreas]);
   const weights = useMemo(() => Object.values(data.weights), [data.weights]);
-  const goals = useMemo(() => Object.values(data.goals).map((g) => withWeight(g, weights)).sort(byOrder(areas)), [data.goals, weights, areas]);
+  const goals = useMemo(() => Object.values(data.goals).map((g) => withLive(g, weights, data.loans)).sort(byOrder(areas)), [data.goals, weights, data.loans, areas]);
   const habits = goals.filter((g) => g.kind === 'habit');
   const xp = xpOf(goals, Object.values(data.wins), data.habitDays);
   const level = beltOf(xp);

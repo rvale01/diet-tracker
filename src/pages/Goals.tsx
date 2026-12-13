@@ -1,14 +1,16 @@
 // 2027: goals by area, weekly habits, a win log and karate belts for XP. Data: goalAreas, goals, wins, habitDays.
 // Finishing a goal adds an automatic win ("auto-<id>"); the Claude connector does the same (server/connector.ts).
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { Confetti } from '../components/Confetti';
 import { AreaArt, BeltKnot, HeroArt } from '../components/GoalArt';
 import { Sheet } from '../components/ui';
 import { fmtDay, keyOf, todayKey, uid } from '../lib/dates';
 import {
   areasOf, autoWin, autoWinId, beltOf, BELTS, byOrder, countText, cur, fmtNum, inSeason, isDone, mondayOf, progressOf,
-  SEASON, shiftKey, streakOf, weekCount, weekKeys, withWeight, XP, xpOf, type AreaDef,
+  SEASON, shiftKey, streakOf, weekCount, weekKeys, withLive, XP, xpOf, type AreaDef,
 } from '../lib/goals';
+import { fmtMoney, isMoneyUnit } from '../lib/loans';
 import { useStore } from '../lib/store';
 import type { Goal, GoalKind, Win } from '../lib/types';
 
@@ -22,7 +24,7 @@ export default function GoalsPage() {
   const t = todayKey();
   const areas = useMemo(() => areasOf(data.goalAreas), [data.goalAreas]);
   const weights = useMemo(() => Object.values(data.weights), [data.weights]);
-  const goals = useMemo(() => Object.values(data.goals).map((g) => withWeight(g, weights)).sort(byOrder(areas)), [data.goals, weights, areas]);
+  const goals = useMemo(() => Object.values(data.goals).map((g) => withLive(g, weights, data.loans)).sort(byOrder(areas)), [data.goals, weights, data.loans, areas]);
   const wins = useMemo(() => Object.values(data.wins), [data.wins]);
   const habits = goals.filter((g) => g.kind === 'habit');
   const xp = xpOf(goals, wins, data.habitDays);
@@ -44,9 +46,9 @@ export default function GoalsPage() {
   const prevBelt = useRef(level.index);
   useEffect(() => { if (level.index > prevBelt.current) setBeltUp(level.belt); prevBelt.current = level.index; }, [level.index, level.belt]);
 
-  // A weight goal can be finished by a weigh-in on the Health page: give it its win here.
+  // A weight or loan goal can be finished by a weigh-in on the Health page or a new balance on the Money page: give it its win here.
   useEffect(() => {
-    for (const g of goals) if (g.source === 'weight' && isDone(g) && !data.goals[g.id]?.doneAt) {
+    for (const g of goals) if (g.source && isDone(g) && !data.goals[g.id]?.doneAt) {
       putMany([{ col: 'goals', id: g.id, value: { ...data.goals[g.id], doneAt: t } }, { col: 'wins', id: autoWinId(g.id), value: autoWin(g, t, Date.now()) }]);
       celebrate(`${g.title}: done! +${XP.goal + XP.win} XP`);
     }
@@ -75,8 +77,8 @@ export default function GoalsPage() {
     if (!g.lower && v < start) v = start;
     if (g.lower && v > start) v = start;
     const was = isDone(g), now = finish(g, { ...data.goals[g.id], current: v }, was);
-    const u = g.unit ? ` ${g.unit}` : '';
-    if (!now && (g.lower ? dir < 0 : dir > 0)) say(`Nice: ${fmtNum(v)}${u}!`, { label: 'Log as a win', run: () => addWin(`${g.title}: ${fmtNum(v)}${u}`, g.area) });
+    const shown = isMoneyUnit(g.unit) ? fmtMoney(v, g.unit, true) : `${fmtNum(v)}${g.unit ? ` ${g.unit}` : ''}`;
+    if (!now && (g.lower ? dir < 0 : dir > 0)) say(`Nice: ${shown}!`, { label: 'Log as a win', run: () => addWin(`${g.title}: ${shown}`, g.area) });
   };
   const tickHabit = (g: Goal, day: string) => {
     const ids = data.habitDays[day]?.ids ?? [];
@@ -232,6 +234,8 @@ function GoalRow({ g, week, onToggle, onStep }: { g: Goal; week: number; onToggl
         </div>
         {g.source === 'weight'
           ? <span className="y27-val num" title="From your weigh-ins on the Health page">{countText(g)}</span>
+          : g.source === 'loan'
+          ? <Link className="y27-val num y27-linked" to="/money#loans" title="Follows the loan's balance on the Money page">{countText(g)} ↗</Link>
           : (
             <div className="y27-step">
               <button onClick={() => onStep(-1)} aria-label={`${g.title}: less`}>−</button>

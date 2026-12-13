@@ -6,6 +6,7 @@ import { useCalendar } from '../lib/calendar';
 import { DEFAULT_CATEGORIES } from '../lib/categories';
 import { daysInMonth, fmtDay, money, pad, relDay, todayKey, uid } from '../lib/dates';
 import { useStore } from '../lib/store';
+import { LoansTab } from './Loans';
 import type { Bill, Expense } from '../lib/types';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -241,16 +242,19 @@ function BudgetTab() {
   );
 }
 
+type Tab = 'bills' | 'budget' | 'loans';
+const TABS: [Tab, string][] = [['bills', '🧾 Bills'], ['budget', '📊 Budget'], ['loans', '🏔️ Loans']];
+
 export default function MoneyPage() {
-  const [tab, setTab] = useState<'bills' | 'budget'>(() => (location.hash === '#budget' ? 'budget' : 'bills'));
+  const [tab, setTab] = useState<Tab>(() => TABS.find(([t]) => location.hash === `#${t}`)?.[0] ?? 'bills');
+  const go = (t: Tab) => { setTab(t); history.replaceState(null, '', t === 'bills' ? location.pathname : `#${t}`); };
   return (
     <>
       <PageHead title="Money" />
       <div className="tabs">
-        <button className={tab === 'bills' ? 'on' : ''} onClick={() => setTab('bills')}>🧾 Bills</button>
-        <button className={tab === 'budget' ? 'on' : ''} onClick={() => setTab('budget')}>📊 Budget</button>
+        {TABS.map(([t, label]) => <button key={t} className={tab === t ? 'on' : ''} onClick={() => go(t)}>{label}</button>)}
       </div>
-      {tab === 'bills' ? <BillsTab /> : <BudgetTab />}
+      {tab === 'bills' ? <BillsTab /> : tab === 'budget' ? <BudgetTab /> : <LoansTab />}
     </>
   );
 }
