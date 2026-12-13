@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { POST } from '../api/mcp';
 import { connectorKey } from '../server/auth';
-import { localDateKey } from '../server/homehub';
+import { addDaysKey, localDateKey } from '../server/homehub';
 import { readCollection, version } from '../server/store';
 
 // Runs against the in-memory store and the local "dev" password.
@@ -46,7 +46,7 @@ describe('Claude connector', () => {
   it('lists the tools with the spending categories and to-do tags', async () => {
     const tools = (await rpc('tools/list')).body.result.tools;
     const byName = (n: string) => tools.find((t: { name: string }) => t.name === n);
-    expect(tools.map((t: { name: string }) => t.name)).toEqual(['add_todo', 'list_todos', 'complete_todo', 'update_todo', 'add_expense', 'log_weight', 'list_goals', 'log_win', 'update_goal', 'reorder_goals', 'tick_habit', 'add_goal', 'import_goals', 'list_places', 'add_place', 'add_places', 'update_place']);
+    expect(tools.map((t: { name: string }) => t.name)).toEqual(['add_todo', 'list_todos', 'complete_todo', 'update_todo', 'add_expense', 'log_weight', 'list_goals', 'log_win', 'update_goal', 'reorder_goals', 'tick_habit', 'add_goal', 'import_goals', 'list_places', 'add_place', 'add_places', 'update_place', 'list_loans', 'update_loan']);
     expect(byName('add_expense').inputSchema.properties.category.enum).toContain('🛒 Groceries');
     expect(byName('add_todo').inputSchema.properties.tag.enum).toEqual(['💼 Work', '🙋 Personal', '🏠 Home']);
   });
@@ -192,5 +192,49 @@ describe('Claude connector', () => {
     expect([after[id('C')].order, after[id('A')].order, after[id('B')].order]).toEqual([1, 2, 3]);
     expect((await call('reorder_goals', { area: 'career', ids: ['nope'] })).isError).toBe(true);
     expect((await call('update_goal', { id: id('B'), order: 0.5 })).content[0].text).toContain('Updated "B"');
+  });
+
+  it('adds a loan from a screenshot, ties a goal to it and logs new balances', async () => {
+    const t = localDateKey(new Date()), monthAgo = addDaysKey(t, -30), weekAgo = addDaysKey(t, -7);
+    const added = (await call('update_loan', {
+      loan: 'Course loan', balance: 18000.5, date: monthAgo, currency: '£', emoji: '🎓', rate: 5, monthly: 300, note: 'Plan X',
+      year_label: '2030-31', year_regular: 1200, year_extra: 500, year_interest: 410.25,
+    })).content[0].text;
+    expect(added).toContain('Added Course loan.');
+    expect(added).toContain('£18,000.50 on');
+    expect(added).toContain('2030-31 so far: £1,200 regular, £500 extra, +£410.25 interest');
+    expect(added).toMatch(/paid off (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) 20\d\d/);
+
+    await call('add_goal', { area: 'Finances', title: 'Course loan below £15,000', kind: 'count', start: 18000, target: 15000, unit: '£' });
+    const goal = Object.values(await readCollection<any>('goals')).find((g) => g.title === 'Course loan below £15,000')!;
+    const linked = (await call('update_loan', { loan: 'course', goal_id: goal.id })).content[0].text;
+    expect(linked).toContain('Goal "Course loan below £15,000"');
+    expect(linked).toContain('£3,001 to go');
+    expect((await call('list_goals', {})).content[0].text).toContain('Course loan below £15,000: £18,001 → £15,000 (follows a loan\'s balance: update_loan)');
+    expect((await call('update_goal', { id: goal.id, value: 1 })).isError).toBe(true);
+
+    const down = (await call('update_loan', { loan: 'Course loan', balance: 17700, date: weekAgo })).content[0].text;
+    expect(down).toContain('Down £301 since');
+    const done = (await call('update_loan', { loan: 'Course loan', balance: 14950 })).content[0].text;
+    expect(done).toContain('is done, so it is on the wins wall too');
+    const wins = await readCollection<any>('wins');
+    expect(wins[`auto-${goal.id}`].text).toBe('Done: Course loan below £15,000');
+    const loan = Object.values(await readCollection<any>('loans')).find((l) => l.name === 'Course loan')!;
+    expect(loan.history.map((p: any) => p.balance)).toEqual([18000.5, 17700, 14950]);
+    expect(loan.balance).toBe(14950);
+
+    // An older balance goes into the history without changing the current one.
+    await call('update_loan', { loan: 'Course loan', balance: 19000, date: addDaysKey(t, -60) });
+    expect((await readCollection<any>('loans'))[loan.id].balance).toBe(14950);
+
+    expect((await call('update_loan', { loan: 'Car', rate: 5 })).isError).toBe(true); // a new loan needs a balance
+    expect((await call('update_loan', { loan: 'Bike loan', balance: 900, currency: '¥' })).isError).toBe(true);
+    expect((await call('update_loan', { loan: 'Course loan', balance: 1, date: addDaysKey(t, 2) })).isError).toBe(true);
+    const bike = (await call('update_loan', { loan: 'Bike loan', balance: 1500, currency: '€', emoji: '🚲', rate: 7, monthly: 60, original: 6000, next_date: addDaysKey(t, 19) })).content[0].text;
+    expect(bike).toContain('€1,500');
+    expect(bike).toContain('75% of €6,000 repaid');
+    const list = (await call('list_loans', {})).content[0].text;
+    expect(list).toContain('🎓 Course loan (Plan X)');
+    expect(list).toContain('🚲 Bike loan');
   });
 });

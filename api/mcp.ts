@@ -11,6 +11,7 @@ const INSTRUCTIONS =
   'It also holds their 2027 goals page: use list_goals, then log_win, update_goal or tick_habit when they share a win or progress on a goal. ' +
   'And a Places page of things to do in London and places to see in the world: list_places, add_place, add_places, update_place. ' +
   'When they share a screenshot, photo or link of a place, identify it and add it there. ' +
+  'And their loans (Money page, Loans tab): list_loans, update_loan. When they share a screenshot of a loan or student loan balance, log it with update_loan. ' +
   'Dates are UK dates; list_todos and list_goals give today\'s date.';
 
 type Msg = { jsonrpc?: string; id?: string | number | null; method?: string; params?: any };

@@ -1,6 +1,7 @@
 // The 2027 goals page: areas, goal progress, XP and karate belts. Shared with the Claude connector (server/connector.ts),
 // so everything here is plain calendar arithmetic on YYYY-MM-DD keys (no time zones).
-import type { Goal, GoalArea, HabitDay, Weight, Win } from './types';
+import { fmtMoney, isMoneyUnit } from './loans';
+import type { Goal, GoalArea, HabitDay, Loan, Weight, Win } from './types';
 
 export const SEASON = 2027;
 /** Everything logged from here on counts towards the season (December is pre-season). */
@@ -40,8 +41,9 @@ export function matchArea(given: string, areas: AreaDef[]): string | null {
 }
 
 // ── Progress ──
-/** A weight goal follows the latest weigh-in. */
-export function withWeight(g: Goal, weights: Weight[]): Goal {
+/** A weight goal follows the latest weigh-in; a loan goal follows the loan's balance. */
+export function withLive(g: Goal, weights: Weight[], loans: Record<string, Loan> = {}): Goal {
+  if (g.source === 'loan') { const l = g.loan ? loans[g.loan] : undefined; return l ? { ...g, current: l.balance } : g; }
   if (g.source !== 'weight' || !weights.length) return g;
   const latest = weights.reduce((a, b) => (b.date > a.date ? b : a));
   return { ...g, current: latest.kg };
@@ -62,6 +64,10 @@ export function progressOf(g: Goal): number | null {
 }
 export const fmtNum = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 export function countText(g: Goal) {
+  if (isMoneyUnit(g.unit)) {
+    const m = (n: number) => fmtMoney(n, g.unit, true);
+    return g.lower ? `${m(cur(g))} → ${m(Number(g.target))}` : `${m(cur(g))} / ${m(Number(g.target))}`;
+  }
   const u = g.unit ? ` ${g.unit}` : '';
   return g.lower ? `${fmtNum(cur(g))} → ${fmtNum(Number(g.target))}${u}` : `${fmtNum(cur(g))} / ${fmtNum(Number(g.target))}${u}`;
 }

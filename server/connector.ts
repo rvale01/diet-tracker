@@ -1,14 +1,17 @@
 // The Claude connector's tools: add, edit, tag and tick off to-dos, log spending and weigh-ins, and the 2027 goals page
-// (list goals, log wins, tick goals and habits, add goals), and the Places lists (London and the world).
+// (list goals, log wins, tick goals and habits, add goals), the Places lists (London and the world), and loans on the Money page.
 // They write through the same store as the app, so the phone and the board show changes on their next check.
 import { DEFAULT_CATEGORIES } from '../src/lib/categories.js';
 import {
-  areasOf, autoWin, autoWinId, beltOf, byOrder, countText, inSeason, isDone, matchArea, mondayOf, SEASON, streakOf, weekCount, weekKeys,
-  withWeight, xpOf, type AreaDef,
+  areasOf, autoWin, autoWinId, beltOf, byOrder, countText, inSeason, isDone, matchArea, mondayOf, SEASON, SEASON_END, streakOf, weekCount,
+  weekKeys, withLive, xpOf, type AreaDef,
 } from '../src/lib/goals.js';
+import {
+  CURRENCIES, dayLabel, extraNeeded, fmtMoney, goalOf, LOAN_EMOJIS, loanOrder, monthLabel, outlook, paidShare, withBalance,
+} from '../src/lib/loans.js';
 import { categoriesOf, categoryOf, REGIONS, safeLink } from '../src/lib/places.js';
 import { matchProject, matchTag, projectsOf, todoTags } from '../src/lib/todoTags.js';
-import type { Expense, Goal, GoalArea, GoalKind, HabitDay, Place, Todo, Weight, Win } from '../src/lib/types.js';
+import type { Expense, Goal, GoalArea, GoalKind, HabitDay, Loan, Place, Todo, Weight, Win } from '../src/lib/types.js';
 import { addDaysKey, localDateKey } from './homehub.js';
 import { readCollection, settings, write } from './store.js';
 
@@ -83,14 +86,14 @@ function matchCategory(given: unknown, list: string[]): { category: string; matc
 
 // ── 2027 goals ──
 async function goalData() {
-  const [areasRaw, goalsRaw, winsRaw, days, weightsRaw] = await Promise.all([
+  const [areasRaw, goalsRaw, winsRaw, days, weightsRaw, loans] = await Promise.all([
     readCollection<GoalArea>('goalAreas'), readCollection<Goal>('goals'), readCollection<Win>('wins'),
-    readCollection<HabitDay>('habitDays'), readCollection<Weight>('weights'),
+    readCollection<HabitDay>('habitDays'), readCollection<Weight>('weights'), readCollection<Loan>('loans'),
   ]);
   const areas = areasOf(areasRaw);
   const weights = Object.values(weightsRaw);
-  const goals = Object.values(goalsRaw).map((g) => withWeight(g, weights)).sort(byOrder(areas));
-  return { areasRaw, areas, goals, goalsRaw, wins: Object.values(winsRaw), days };
+  const goals = Object.values(goalsRaw).map((g) => withLive(g, weights, loans)).sort(byOrder(areas));
+  return { areasRaw, areas, goals, goalsRaw, wins: Object.values(winsRaw), days, loans };
 }
 
 function areaArg(value: unknown, areas: AreaDef[]): string {
@@ -137,7 +140,7 @@ function newGoal(args: Record<string, unknown>, areas: AreaDef[], order: number)
 
 function goalLine(g: Goal, days: Record<string, HabitDay>, monday: string): string {
   if (g.kind === 'tick') return `- [${g.done ? 'x' : ' '}] ${g.title}${g.done && g.doneAt ? ` (done ${label(g.doneAt)})` : ''} · id ${g.id}`;
-  if (g.kind === 'count') return `- ${isDone(g) ? '[x] ' : ''}${g.title}: ${countText(g)}${g.source === 'weight' ? ' (follows the weigh-ins)' : ''} · id ${g.id}`;
+  if (g.kind === 'count') return `- ${isDone(g) ? '[x] ' : ''}${g.title}: ${countText(g)}${g.source === 'weight' ? ' (follows the weigh-ins)' : g.source === 'loan' ? ' (follows a loan\'s balance: update_loan)' : ''} · id ${g.id}`;
   if (g.kind === 'habit') {
     const ticked = weekKeys(monday).filter((k) => days[k]?.ids?.includes(g.id)).map((k) => label(k).split(' ')[0]);
     return `- Habit: ${g.title}, ${weekCount(days, g.id, monday)}/${g.target ?? 7} days this week${ticked.length ? ` (${ticked.join(', ')})` : ''} · id ${g.id}`;
@@ -445,7 +448,78 @@ export async function listTools() {
       },
       annotations: { ...writeHints, idempotentHint: true },
     },
+    {
+      name: 'list_loans',
+      title: 'List loans',
+      description: 'The Loans tab of the Money page: each loan\'s balance and date, rate, monthly payment, the goal that follows it, when it is paid off at the usual payments, and its balance history.',
+      inputSchema: { type: 'object', properties: {} },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    {
+      name: 'update_loan',
+      title: 'Log a loan balance',
+      description: 'Log a loan\'s new balance, or change its details; a name not on the list adds a new loan (balance and currency needed). ' +
+        'When the user shares a screenshot of a lender\'s page (student loan account, bank app), read the balance and its date, and any rate, monthly payment, next payment date, amount borrowed and year-so-far summary shown. ' +
+        'A goal that follows the loan moves by itself, and finishing it adds a win.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          loan: { type: 'string', description: 'The loan\'s name (e.g. Student loan) or id from list_loans.' },
+          balance: { type: 'number', description: 'What is still owed.' },
+          date: { type: 'string', description: 'The date the balance is from, YYYY-MM-DD (default today). An older date goes into the history.' },
+          currency: { type: 'string', enum: [...CURRENCIES], description: 'New loans: the currency (default £).' },
+          emoji: { type: 'string', description: `New loans: an emoji, e.g. ${LOAN_EMOJIS.join(' ')}` },
+          rate: { type: 'number', description: 'Interest rate, % a year.' },
+          monthly: { type: 'number', description: 'The usual monthly payment (for a UK student loan, the salary repayments so far this tax year divided by the months since April).' },
+          next_date: { type: 'string', description: 'The next payment\'s date, YYYY-MM-DD.' },
+          original: { type: 'number', description: 'The amount borrowed, if shown.' },
+          note: { type: 'string', description: 'One short line, e.g. the plan or the lender.' },
+          year_label: { type: 'string', description: 'The lender\'s year-so-far summary: its label, e.g. "2026-27".' },
+          year_regular: { type: 'number', description: 'Regular payments so far that year (e.g. salary repayments).' },
+          year_extra: { type: 'number', description: 'Extra payments so far that year (e.g. direct repayments).' },
+          year_interest: { type: 'number', description: 'Interest added so far that year.' },
+          goal_id: { type: 'string', description: 'A count goal (from list_goals) to follow this loan\'s balance, e.g. "Car loan below £5,000". Empty to unlink.' },
+        },
+        required: ['loan'],
+      },
+      annotations: writeHints,
+    },
   ];
+}
+
+/** One loan, for list_loans and update_loan. */
+function loanText(l: Loan, goal: Goal | null): string {
+  const m = (n: number, whole = false) => fmtMoney(n, l.currency, whole);
+  const out = outlook(l, 0, goal?.target);
+  const share = paidShare(l);
+  const lines = [
+    `${l.emoji} ${l.name}${l.note ? ` (${l.note})` : ''}: ${l.balance <= 0 ? 'paid off' : m(l.balance)} on ${dayLabel(l.asOf)} · id ${l.id}`,
+    [l.rate !== undefined ? `${l.rate}% interest` : '', l.monthly ? `${m(l.monthly)} a month` : 'no monthly payment set', l.nextDate ? `next payment ${dayLabel(l.nextDate)}` : '',
+      share !== null ? `${Math.round(share * 100)}% of ${m(l.original!, true)} repaid` : ''].filter(Boolean).join(', '),
+  ];
+  if (l.year) lines.push(`${l.year.label} so far: ${[l.year.regular !== undefined ? `${m(l.year.regular)} regular` : '', l.year.extra !== undefined ? `${m(l.year.extra)} extra` : '', l.year.interest !== undefined ? `+${m(l.year.interest)} interest` : ''].filter(Boolean).join(', ')}`);
+  if (l.balance > 0 && l.monthly) lines.push(`At the usual payments: paid off ${out.freeDate ? monthLabel(out.freeDate) : 'never (the payment doesn\'t cover the interest)'}.`);
+  if (goal && goal.target !== undefined) {
+    if (l.balance <= goal.target) lines.push(`Goal "${goal.title}" (id ${goal.id}): done.`);
+    else {
+      const need = l.monthly ? extraNeeded(l, goal.target, SEASON_END) : null;
+      lines.push(`Goal "${goal.title}" (id ${goal.id}): ${m(l.balance - goal.target, true)} to go${out.goalDate ? `; at the usual payments ${monthLabel(out.goalDate)}` : ''}${need ? `; about ${m(need, true)} a month extra gets there by Dec ${SEASON}` : need === 0 ? `; on track for ${SEASON}` : ''}.`);
+    }
+  }
+  if (l.history.length > 1) lines.push(`History: ${l.history.slice(-6).map((p) => `${dayLabel(p.date)} ${m(p.balance)}`).join('; ')}`);
+  return lines.map((x, i) => (i ? `  ${x}` : `- ${x}`)).join('\n');
+}
+
+/** "Student loan", "student" or an id -> the loan; null if none (or more than one) fits. */
+function findLoan(given: string, loans: Loan[]): Loan | null {
+  const plain = (x: string) => x.replace(/[^\p{L}\p{N} ]/gu, '').trim().toLowerCase();
+  const g = plain(given);
+  const byId = loans.find((l) => l.id === given.trim());
+  if (byId) return byId;
+  const exact = loans.filter((l) => plain(l.name) === g);
+  if (exact.length === 1) return exact[0];
+  const near = g ? loans.filter((l) => plain(l.name).includes(g) || g.includes(plain(l.name))) : [];
+  return near.length === 1 ? near[0] : null;
 }
 
 const AREA_NAMES = areasOf({}).map((a) => a.name).join(', ');
@@ -598,9 +672,10 @@ export async function callTool(name: string, args: Record<string, unknown>): Pro
       if (value !== undefined || add !== undefined) {
         if (stored.kind !== 'count') throw new ToolError(`"${stored.title}" is not a count goal.`);
         if (stored.source === 'weight') throw new ToolError(`"${stored.title}" follows the weigh-ins: use log_weight instead.`);
+        if (stored.source === 'loan') throw new ToolError(`"${stored.title}" follows a loan's balance: use update_loan instead.`);
         next.current = Math.round(((value ?? Number(stored.current ?? stored.start ?? 0)) + (add ?? 0)) * 100) / 100;
       }
-      const was = isDone(shown), now = stored.source === 'weight' ? was : isDone(next);
+      const was = isDone(shown), now = stored.source ? was : isDone(next);
       const writes: { col: 'goals' | 'wins'; id: string; value: unknown }[] = [];
       if (now !== was) {
         next.doneAt = now ? today() : null;
@@ -741,6 +816,83 @@ export async function callTool(name: string, args: Record<string, unknown>): Pro
       }
       await write([{ col: 'places', id, value: next }]);
       return `Updated "${p.title}"${next.done ? ': done ✓' : ''}.`;
+    }
+    case 'list_loans': {
+      const [loans, goals] = await Promise.all([readCollection<Loan>('loans'), readCollection<Goal>('goals')]);
+      const list = Object.values(loans).sort(loanOrder);
+      if (!list.length) return `No loans yet. Today is ${label(today())}.`;
+      return [`Today is ${label(today())}. Loans:`, ...list.map((l) => loanText(l, goalOf(l, Object.values(goals))))].join('\n');
+    }
+    case 'update_loan': {
+      const [loans, goalsRaw] = await Promise.all([readCollection<Loan>('loans'), readCollection<Goal>('goals')]);
+      const list = Object.values(loans);
+      const given = String(args.loan ?? '').trim();
+      if (!given || given.length > 60) throw new ToolError('loan must be the loan\'s name (1 to 60 characters) or its id.');
+      const found = findLoan(given, list);
+      const balance = num(args.balance, 'balance');
+      if (balance !== undefined && (balance < 0 || balance > 10_000_000)) throw new ToolError('balance must be between 0 and 10,000,000.');
+      const date = dayKey(args.date, 'date') ?? today();
+      if (date > today()) throw new ToolError('The balance\'s date can\'t be in the future.');
+      let l: Loan;
+      if (found) {
+        l = balance !== undefined ? withBalance(found, balance, date) : { ...found };
+      } else {
+        if (balance === undefined) throw new ToolError(`There is no loan called "${given}"${list.length ? ` (the loans are: ${list.map((x) => x.name).join(', ')})` : ''}. To add it, give its balance and currency.`);
+        const currency = String(args.currency ?? '£');
+        if (!(CURRENCIES as readonly string[]).includes(currency)) throw new ToolError(`currency must be one of: ${CURRENCIES.join(' ')}.`);
+        l = { id: uid(), name: given, emoji: '🏦', currency, balance, asOf: date, history: [{ date, balance }], order: list.length + 1, createdAt: Date.now() };
+      }
+      if (args.emoji !== undefined && String(args.emoji).trim()) l.emoji = String(args.emoji).trim().slice(0, 8);
+      if (found && args.currency !== undefined && args.currency !== found.currency) throw new ToolError(`${found.name} is in ${found.currency}; a loan's currency can't change.`);
+      const rate = num(args.rate, 'rate'), monthly = num(args.monthly, 'monthly'), original = num(args.original, 'original');
+      if (rate !== undefined) { if (rate < 0 || rate > 100) throw new ToolError('rate is % a year, 0 to 100.'); l.rate = rate; }
+      if (monthly !== undefined) { if (monthly < 0) throw new ToolError('monthly can\'t be negative.'); l.monthly = Math.round(monthly * 100) / 100 || undefined; }
+      if (original !== undefined) { if (original <= 0) throw new ToolError('original must be more than 0.'); l.original = original; }
+      if (args.next_date !== undefined) l.nextDate = dayKey(args.next_date, 'next_date');
+      if (args.note !== undefined) l.note = String(args.note).trim().slice(0, 60) || undefined;
+      const yr = { regular: num(args.year_regular, 'year_regular'), extra: num(args.year_extra, 'year_extra'), interest: num(args.year_interest, 'year_interest') };
+      if (args.year_label !== undefined || yr.regular !== undefined || yr.extra !== undefined || yr.interest !== undefined) {
+        const lbl = String(args.year_label ?? l.year?.label ?? '').trim().slice(0, 30);
+        if (!lbl) throw new ToolError('year_label is needed with the year-so-far figures, e.g. "2026-27".');
+        const sameYear = l.year?.label === lbl;
+        l.year = { label: lbl, ...(sameYear ? l.year : {}), ...Object.fromEntries(Object.entries(yr).filter(([, v]) => v !== undefined)) };
+      }
+      const writes: { col: 'loans' | 'goals' | 'wins'; id: string; value: unknown }[] = [{ col: 'loans', id: l.id, value: l }];
+      // Tie a goal to it (or untie): the goal's value is then the loan's balance.
+      const goals = { ...goalsRaw };
+      if (args.goal_id !== undefined) {
+        const gid = String(args.goal_id).trim();
+        for (const g of Object.values(goals)) if (g.source === 'loan' && g.loan === l.id && g.id !== gid) {
+          goals[g.id] = { ...g, source: undefined, loan: undefined, current: l.balance };
+          writes.push({ col: 'goals', id: g.id, value: goals[g.id] });
+        }
+        if (gid) {
+          const g = goals[gid];
+          if (!g) throw new ToolError(`No goal with id "${gid}". Call list_goals to see the ids.`);
+          if (g.kind !== 'count') throw new ToolError(`"${g.title}" is not a count goal, so it can't follow a balance.`);
+          if (g.source === 'weight' || (g.source === 'loan' && g.loan !== l.id)) throw new ToolError(`"${g.title}" already follows ${g.source === 'weight' ? 'the weigh-ins' : 'another loan'}.`);
+          goals[gid] = { ...g, source: 'loan', loan: l.id, lower: true };
+          writes.push({ col: 'goals', id: gid, value: goals[gid] });
+        }
+      }
+      // Its goal may now be done (or not any more).
+      const goal = goalOf(l, Object.values(goals));
+      let finished = false;
+      if (goal) {
+        const live = withLive(goal, [], { [l.id]: l }), now = isDone(live), was = !!goal.doneAt;
+        if (now !== was) {
+          const next = { ...goal, doneAt: now ? today() : null };
+          const at = writes.findIndex((w) => w.col === 'goals' && w.id === goal.id);
+          if (at >= 0) writes[at] = { col: 'goals', id: goal.id, value: next }; else writes.push({ col: 'goals', id: goal.id, value: next });
+          writes.push({ col: 'wins', id: autoWinId(goal.id), value: now ? autoWin(live, today(), Date.now()) : null });
+          finished = now;
+        }
+      }
+      await write(writes);
+      const prev = found ? found.balance : null;
+      const moved = prev !== null && balance !== undefined && l.balance !== prev
+        ? ` ${l.balance < prev ? `Down ${fmtMoney(prev - l.balance, l.currency, true)}` : `Up ${fmtMoney(l.balance - prev, l.currency, true)}`} since ${dayLabel(found!.asOf)}.` : '';
+      return `${found ? 'Updated' : 'Added'} ${l.name}.${moved}${finished ? ` Goal "${goal!.title}" is done, so it is on the wins wall too.` : ''}\n${loanText(l, goal)}`;
     }
     default:
       throw new ToolError(`Unknown tool: ${name}`);
