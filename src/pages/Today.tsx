@@ -102,24 +102,24 @@ export default function TodayPage() {
         <Tile to="/2027" n={String(streak)} label="day streak 🔥" />
       </div>
 
-      <div className="home-two">
-        <Card title="Today & tomorrow" action={<More to="/calendar">Calendar</More>}>
-          {loaded ? <Agenda days={[t, addDays(t, 1)]} byDay={byDay} /> : <div className="empty">Loading…</div>}
-        </Card>
-        <YearCard today={t} onWin={() => setSheet('win')} celebrate={celebrate} />
-      </div>
-
       {dietActive() && <Card title={`${CURRENT.emoji} ${CURRENT.name}`} action={<More to="/health">Details</More>} className="diet-hero"><MiniQuests /></Card>}
 
-      <div className="grid-2">
-        <Card title="To-dos" action={<More to="/todos" />}><TodoPreview /></Card>
-        <Card title="Bills this month" action={<More to="/money">Pay</More>}><BillsDue /></Card>
-      </div>
-
-      <div className="home-three">
-        <WeatherCard forecast />
-        <TflCard compact />
-        <PlaceIdea today={t} />
+      {/* Two equal columns, lined up with the tiles above (two tiles over each). On the phone the columns
+          dissolve into one list, and the h-* classes set the order there: agenda, 2027, to-dos, bills… */}
+      <div className="home-grid">
+        <div className="home-col">
+          <Card className="h-agenda" title="Today & tomorrow" action={<More to="/calendar">Calendar</More>}>
+            {loaded ? <Agenda days={[t, addDays(t, 1)]} byDay={byDay} /> : <div className="empty">Loading…</div>}
+          </Card>
+          <Card className="h-todos" title="To-dos" action={<More to="/todos" />}><TodoPreview /></Card>
+          <div className="h-wx"><WeatherCard forecast /></div>
+          <div className="h-tfl"><TflCard compact /></div>
+        </div>
+        <div className="home-col">
+          <YearCard today={t} onWin={() => setSheet('win')} celebrate={celebrate} />
+          <Card className="h-bills" title="Bills this month" action={<More to="/money">Pay</More>}><BillsDue /></Card>
+          <PlaceIdea today={t} />
+        </div>
       </div>
 
       {sheet === 'todo' && <Sheet title="New to-do" onClose={() => setSheet(null)}><QuickAdd full placeholder="What needs doing?" /></Sheet>}
@@ -163,7 +163,7 @@ function YearCard({ today, onWin, celebrate }: { today: string; onWin: () => voi
   };
 
   return (
-    <section className="card home-y27" style={{ '--belt': level.belt.color } as CSSProperties}>
+    <section className="card home-y27 h-y27" style={{ '--belt': level.belt.color } as CSSProperties}>
       <div className="card-title"><h2>🎯 2027</h2><More to="/2027">Goals</More></div>
       <div className="home-belt">
         <BeltKnot color={level.belt.color} size={58} />
@@ -201,13 +201,13 @@ function PlaceIdea({ today }: { today: string }) {
     const favs = open.filter((p) => p.fav);
     return favs.length >= 3 ? favs : open;
   }, [data.places]);
-  if (!pool.length) return <Card title="Something to try" action={<More to="/places">Places</More>}><div className="empty">Add London places to get an idea here every day.</div></Card>;
+  if (!pool.length) return <Card className="h-idea" title="Something to try" action={<More to="/places">Places</More>}><div className="empty">Add London places to get an idea here every day.</div></Card>;
   const seed = Number(today.replace(/-/g, '')) % 9973;
   const p = pool[(seed * 31 + skip) % pool.length];
   const cat = categoryOf('london', p.category);
   const link = safeLink(p.link);
   return (
-    <section className={`card home-idea pl-cat-${p.category}`}>
+    <section className={`card home-idea h-idea pl-cat-${p.category}`}>
       <div className="card-title"><h2>Something to try</h2><More to="/places">Places</More></div>
       <div className="home-idea-top"><span className="home-idea-emoji">{cat.emoji}</span><span className="pl-tag">{cat.label}{p.where ? ` · ${p.where}` : ''}</span></div>
       <h3>{p.title}</h3>
