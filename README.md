@@ -27,8 +27,7 @@ Settings → **iPhone shortcuts** has two links for Shortcuts automations, shari
 
 **Reminders:** `/api/reminders/<key>` takes the open reminders, one per line (`Title || Due date || List`) as JSON `{ text }`, or `{ reminders: [...] }`. Each sync replaces the set; dated ones show on the Calendar and Today (overdue ones on today), the rest in a Reminders card on the Calendar page. iCloud keeps Reminders out of CalDAV, which is why the phone sends them. Code: `server/reminders.ts`.
 
-**Card payments:** 
-`/api/wallet/<key>` takes card payments from an iPhone Shortcuts automation (Wallet → Transaction → Get Contents of URL, POST JSON `{ merchant, amount, card }`, or `{ text }` with a bank notification). A payment to a name listed in a bill's **Paid to** ticks that bill for the month; anything else is logged in the budget, in a category guessed from the shop's name. It answers with one line to show as a notification. Code: `server/wallet.ts`.
+**Card payments:** `/api/wallet/<key>` takes card payments from an iPhone Shortcuts automation (Wallet → Transaction → Get Contents of URL, POST JSON `{ merchant, amount, card }`, or `{ text }` with a bank notification). A payment to a name listed in a bill's **Paid to** ticks that bill for the month; anything else is logged in the budget, in a category guessed from the shop's name. It answers with one line to show as a notification. Code: `server/wallet.ts`.
 
 Bills in the **Credit cards** group (or any bill marked as paying off a card) are left out of the budget: what was bought with the card is counted when it is bought.
 
