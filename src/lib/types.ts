@@ -51,6 +51,16 @@ export interface Expense {
   createdAt?: number;
 }
 
+/** An open reminder from the iPhone's Reminders app, as the last sync sent it (server/reminders.ts). Read-only here. */
+export interface Reminder {
+  id: string; title: string; list: string;
+  /** YYYY-MM-DD (UK date), or null when it has no date. */
+  due: string | null;
+  /** HH:MM (UK time), or null for a date with no time. */
+  time: string | null;
+  notes?: string; flagged?: boolean;
+}
+
 /** One ticked step of the FDE path (id = the step's id in src/lib/fde.ts). */
 export interface LearnStep { done: boolean; doneAt: string | null }
 
@@ -119,7 +129,7 @@ export interface Loan {
 
 export interface Data {
   settings: { main?: Settings };
-  meta: { timer?: Timer; migratedDiet?: { at: number }; billsSeeded?: { at: number }; placesSeeded?: { at: number; v?: number } } & Record<string, unknown>;
+  meta: { timer?: Timer; migratedDiet?: { at: number }; billsSeeded?: { at: number }; placesSeeded?: { at: number; v?: number }; reminders?: { at: number; count: number } } & Record<string, unknown>;
   dietDays: Record<string, DietDay>;
   sessions: Record<string, Session>;
   weights: Record<string, Weight>;
@@ -134,6 +144,7 @@ export interface Data {
   places: Record<string, Place>;
   loans: Record<string, Loan>;
   learn: Record<string, LearnStep>;
+  reminders: Record<string, Reminder>;
 }
 export type Collection = keyof Data;
 

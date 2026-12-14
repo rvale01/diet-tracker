@@ -1,22 +1,26 @@
-// One list of "things on a day": calendar events, personal bills and HomeHub family bills.
+// One list of "things on a day": calendar events, personal bills, HomeHub family bills and reminders from the iPhone.
 import { useMemo } from 'react';
 import { dueDate, dueInMonth } from './bills';
 import { eventDays, SOURCE_HOMEHUB, useCalendar } from './calendar';
-import { addDays, fmtTime, keyOf, parseKey } from './dates';
+import { addDays, fmtDay, fmtTime, keyOf, parseKey, todayKey } from './dates';
 import { useStore } from './store';
 import type { CalEvent } from './types';
 
 export interface AgendaItem {
   key: string; day: string; title: string; time: string | null; sort: string;
-  color: string; location: string | null; source: string; kind: 'event' | 'bill' | 'familyBill';
+  color: string; location: string | null; source: string; kind: 'event' | 'bill' | 'familyBill' | 'reminder';
+  /** A short label on the right, e.g. a reminder's list. */
+  tag?: string;
   /** Set on events that cover more than one day: this is day n of `of`, from `first` to `last`. */
   span?: { n: number; of: number; first: string; last: string };
 }
 
+export const SOURCE_REMINDERS = { id: 'reminders', name: 'Reminders', color: '#c084fc' };
+
 export function useSources() {
   const { settings } = useStore();
   return useMemo(() => {
-    const map: Record<string, { name: string; color: string }> = { [SOURCE_HOMEHUB.id]: SOURCE_HOMEHUB, bills: { name: 'My bills', color: '#fb923c' } };
+    const map: Record<string, { name: string; color: string }> = { [SOURCE_HOMEHUB.id]: SOURCE_HOMEHUB, bills: { name: 'My bills', color: '#fb923c' }, reminders: SOURCE_REMINDERS };
     for (const f of settings.calendars ?? []) map[f.id] = { name: f.name, color: f.color };
     return map;
   }, [settings.calendars]);
@@ -53,11 +57,24 @@ export function useAgenda(from: string, to: string, refreshMs?: number, bump = 0
         out.push({ key: `bill:${b.id}:${day}`, day, title: `${b.icon} ${b.name}${paid ? ' ✓' : ''}`, time: null, sort: '00:01', color: '#fb923c', location: null, source: 'bills', kind: 'bill' });
       }
     }
+    // Reminders with a date; overdue ones also show on today, so they aren't lost in the past.
+    const t = todayKey();
+    for (const r of Object.values(data.reminders)) {
+      if (!r.due) continue;
+      const late = r.due < t;
+      const day = late && from <= t && t <= to ? t : r.due;
+      if (day < from || day > to || (late && day !== t && day !== r.due)) continue;
+      out.push({
+        key: `rem:${r.id}`, day, title: `${r.flagged ? '🚩' : '🔔'} ${r.title}`, time: late ? null : r.time, sort: r.time ?? '00:03',
+        color: late ? '#f87171' : SOURCE_REMINDERS.color, location: null, source: 'reminders', kind: 'reminder',
+        tag: late ? `Overdue · ${fmtDay(r.due)}` : r.list,
+      });
+    }
     for (const b of cal?.familyBills ?? []) {
       out.push({ key: `fbill:${b.id}:${b.date}`, day: b.date, title: `${b.icon} ${b.name} (family)`, time: null, sort: '00:02', color: SOURCE_HOMEHUB.color, location: null, source: 'homehub', kind: 'familyBill' });
     }
     return out.sort((a, b) => a.day.localeCompare(b.day) || (a.time === null ? -1 : 0) - (b.time === null ? -1 : 0) || a.sort.localeCompare(b.sort));
-  }, [cal, data.bills, data.billPayments, sources, from, to]);
+  }, [cal, data.bills, data.billPayments, data.reminders, sources, from, to]);
 
   const byDay = useMemo(() => {
     const m = new Map<string, AgendaItem[]>();

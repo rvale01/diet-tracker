@@ -194,40 +194,68 @@ function ClaudeCard() {
   );
 }
 
-function WalletCard() {
-  const [key, setKey] = useState<string | null>(null);
-  const [err, setErr] = useState('');
+/** A link with a copy button. */
+function LinkRow({ url, label, fallback }: { url: string; label: string; fallback: string }) {
   const [copied, setCopied] = useState(false);
   const input = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    api<{ key: string | null }>('/api/data', { body: { op: 'wallet' } })
-      .then((r) => (r.key ? setKey(r.key) : setErr('Set DASHBOARD_PASSWORD in Vercel first.')))
-      .catch((e) => setErr(e instanceof Error ? e.message : 'Could not load the link.'));
-  }, []);
-  const url = key ? `${location.origin}/api/wallet/${key}` : '';
   const copy = async () => {
     try { await navigator.clipboard.writeText(url); } catch { input.current?.select(); document.execCommand('copy'); }
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
   return (
-    <Card title="Wallet shortcut">
+    <div className="row">
+      <input ref={input} readOnly value={url || fallback} onFocus={(e) => e.target.select()} aria-label={label} />
+      <button className="btn" disabled={!url} onClick={copy}>{copied ? 'Copied ✓' : 'Copy'}</button>
+    </div>
+  );
+}
+
+/** Links for iPhone Shortcuts automations: card payments (api/wallet.ts) and reminders (api/reminders.ts). One key for both. */
+function ShortcutsCard() {
+  const { data } = useStore();
+  const [key, setKey] = useState<string | null>(null);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    api<{ key: string | null }>('/api/data', { body: { op: 'wallet' } })
+      .then((r) => (r.key ? setKey(r.key) : setErr('Set DASHBOARD_PASSWORD in Vercel first.')))
+      .catch((e) => setErr(e instanceof Error ? e.message : 'Could not load the link.'));
+  }, []);
+  const base = key ? `${location.origin}/api` : '';
+  const synced = data.meta.reminders;
+  return (
+    <Card title="iPhone shortcuts">
       <div className="stack">
-        <div className="small muted">Logs card payments on the Money page by itself, with no Claude messages used. A payment to a bill’s “Paid to” name ticks that bill; anything else goes in the budget, in a category guessed from the shop’s name.</div>
-        <div className="row">
-          <input ref={input} readOnly value={url || err || 'Loading…'} onFocus={(e) => e.target.select()} aria-label="Wallet shortcut link" />
-          <button className="btn" disabled={!url} onClick={copy}>{copied ? 'Copied ✓' : 'Copy'}</button>
-        </div>
+        <div className="small muted">Two links for Shortcuts automations on your iPhone. Neither uses Claude messages. Keep them private: anyone with them can add payments or reminders.</div>
+
+        <div className="bold">💳 Card payments</div>
+        <div className="small muted">A payment to a bill’s “Paid to” name ticks that bill; anything else goes in the budget, in a category guessed from the shop’s name.</div>
+        <LinkRow url={base && `${base}/wallet/${key}`} label="Card payments link" fallback={err || 'Loading…'} />
         <details className="small">
-          <summary className="bold" style={{ cursor: 'pointer' }}>How do I set up the shortcut?</summary>
-          <ol className="muted" style={{ margin: '0.6rem 0 0', paddingLeft: '1.2rem', display: 'grid', gap: '0.45rem' }}>
+          <summary className="bold" style={{ cursor: 'pointer' }}>Set up the payments shortcut</summary>
+          <ol className="muted steps">
             <li>Shortcuts → <b>Automation</b> → your <b>Transaction</b> automation (or <b>+</b> → <b>Transaction</b> for a new one). Pick the cards and <b>Run Immediately</b>. Remove any <b>Ask Claude</b> step.</li>
             <li>Add <b>Get Contents of URL</b>. Paste the link above, then under the arrow: Method <b>POST</b>, Request Body <b>JSON</b>.</li>
             <li>Add three Text fields: <b>merchant</b> = Shortcut Input → Merchant, <b>amount</b> = Shortcut Input → Amount, <b>card</b> = Shortcut Input → Card or Pass.</li>
             <li>Optional: add <b>Show Notification</b> with <b>Contents of URL</b>, to see what was logged.</li>
             <li>On a bill (Money → Bills → tap its name), fill in <b>Paid to</b> with the supplier’s name, so its payments tick it.</li>
           </ol>
-          <p className="muted" style={{ marginTop: '0.5rem' }}>Wallet runs it for payments made with Apple Pay. Direct debits and bank transfers don’t go through Wallet, so tick those bills here as before. Keep the link private: anyone with it can log payments.</p>
+          <p className="muted" style={{ marginTop: '0.5rem' }}>Wallet runs it for payments made with Apple Pay. Direct debits and bank transfers don’t go through Wallet, so tick those bills here as before.</p>
+        </details>
+
+        <div className="bold" style={{ marginTop: '0.4rem' }}>🔔 Reminders</div>
+        <div className="small muted">Your open reminders, on the Calendar and Today pages. {synced ? `Last sync: ${new Date(synced.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}, ${synced.count} open.` : 'Not synced yet.'}</div>
+        <LinkRow url={base && `${base}/reminders/${key}`} label="Reminders link" fallback={err || 'Loading…'} />
+        <details className="small">
+          <summary className="bold" style={{ cursor: 'pointer' }}>Set up the reminders shortcut</summary>
+          <ol className="muted steps">
+            <li>Shortcuts → <b>Automation</b> → <b>+</b> → <b>App</b> → choose <b>Reminders</b>, tick <b>Is Closed</b> (untick Is Opened), then <b>Run Immediately</b>. It syncs each time you leave Reminders.</li>
+            <li>Add <b>Find Reminders</b> with the filter <b>Is Not Completed</b>.</li>
+            <li>Add <b>Repeat with Each</b>. Inside it, add <b>Text</b>: Repeat Item → <b>Title</b>, then <code>||</code>, then Repeat Item → <b>Due Date</b> (tap it and pick Date Format <b>ISO 8601</b>, with time), then <code>||</code>, then Repeat Item → <b>List</b>.</li>
+            <li>After <b>End Repeat</b>, add <b>Combine Text</b>: Repeat Results, with <b>New Lines</b>.</li>
+            <li>Add <b>Get Contents of URL</b> with the reminders link: Method <b>POST</b>, Request Body <b>JSON</b>, one Text field <b>text</b> = Combined Text.</li>
+            <li>Optional: a second automation at a <b>Time of Day</b> (e.g. 7:00, daily) running the same steps, so overdue ones are fresh in the morning.</li>
+          </ol>
         </details>
       </div>
     </Card>
@@ -267,7 +295,7 @@ export default function SettingsPage() {
         </div>
       </Card>
       <div id="claude"><ClaudeCard /></div>
-      <div id="wallet"><WalletCard /></div>
+      <div id="shortcuts"><span id="wallet" /><ShortcutsCard /></div>
       <Card title="Account">
         <div className="stack">
           <div className="small muted">Everything syncs between your phone and the board. To change the password, change DASHBOARD_PASSWORD in Vercel; every device is then signed out.</div>

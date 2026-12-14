@@ -21,9 +21,14 @@ Calendar links (Google "secret address in iCal format", iCloud public calendar l
 
 `/api/mcp/<key>` is a small MCP server, so Claude can add, edit, tag and tick off to-dos, log spending and weigh-ins, read and update the 2027 goals (log wins, tick goals and habits, add goals), add or tick off places, and log loan balances (for example from a screenshot of the lender's page), when asked in a chat. Copy the link from **Settings → Claude** and add it in Claude as a custom connector with no authentication. The key comes from `DASHBOARD_PASSWORD`, so changing the password changes the link. Tools are in `server/connector.ts`.
 
-## Wallet shortcut
+## iPhone shortcuts
 
-`/api/wallet/<key>` takes card payments from an iPhone Shortcuts automation (Wallet → Transaction → Get Contents of URL, POST JSON `{ merchant, amount, card }`, or `{ text }` with a bank notification). A payment to a name listed in a bill's **Paid to** ticks that bill for the month; anything else is logged in the budget, in a category guessed from the shop's name. It answers with one line to show as a notification. The link is in **Settings → Wallet shortcut**; its key comes from `DASHBOARD_PASSWORD` too, but differs from the connector's. Code: `server/wallet.ts`.
+Settings → **iPhone shortcuts** has two links for Shortcuts automations, sharing one key (from `DASHBOARD_PASSWORD`, different from the connector's).
+
+**Reminders:** `/api/reminders/<key>` takes the open reminders, one per line (`Title || Due date || List`) as JSON `{ text }`, or `{ reminders: [...] }`. Each sync replaces the set; dated ones show on the Calendar and Today (overdue ones on today), the rest in a Reminders card on the Calendar page. iCloud keeps Reminders out of CalDAV, which is why the phone sends them. Code: `server/reminders.ts`.
+
+**Card payments:** 
+`/api/wallet/<key>` takes card payments from an iPhone Shortcuts automation (Wallet → Transaction → Get Contents of URL, POST JSON `{ merchant, amount, card }`, or `{ text }` with a bank notification). A payment to a name listed in a bill's **Paid to** ticks that bill for the month; anything else is logged in the budget, in a category guessed from the shop's name. It answers with one line to show as a notification. Code: `server/wallet.ts`.
 
 Bills in the **Credit cards** group (or any bill marked as paying off a card) are left out of the budget: what was bought with the card is counted when it is bought.
 
