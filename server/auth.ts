@@ -43,3 +43,16 @@ export async function verifyConnector(given: string | null): Promise<boolean> {
 }
 
 export const unauthorized = () => Response.json({ error: 'Please sign in again.' }, { status: 401 });
+
+/** The secret part of the Wallet shortcut link (/api/wallet/<key>). Separate from the connector's, so one can't stand in for the other. */
+export async function walletKey(): Promise<string | null> {
+  const p = password();
+  return p ? (await hmac(p, 'personal-dashboard-wallet')).slice(0, 32) : null;
+}
+
+export async function verifyWallet(given: string | null): Promise<boolean> {
+  const k = await walletKey();
+  if (!k || !given) return false;
+  const [a, b] = await Promise.all([hmac('cmp', given), hmac('cmp', k)]);
+  return a === b;
+}

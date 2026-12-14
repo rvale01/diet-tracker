@@ -8,6 +8,7 @@ import { Sheet } from './ui';
 const LINKS = [
   { to: '/', ico: '🏠', label: 'Today', main: true },
   { to: '/2027', ico: '🎯', label: '2027', main: true },
+  { to: '/fde', ico: '🧭', label: 'FDE path' },
   { to: '/places', ico: '🗺️', label: 'Places' },
   { to: '/money', ico: '💷', label: 'Money' },
   { to: '/calendar', ico: '📅', label: 'Calendar', main: true },

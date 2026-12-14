@@ -194,6 +194,46 @@ function ClaudeCard() {
   );
 }
 
+function WalletCard() {
+  const [key, setKey] = useState<string | null>(null);
+  const [err, setErr] = useState('');
+  const [copied, setCopied] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    api<{ key: string | null }>('/api/data', { body: { op: 'wallet' } })
+      .then((r) => (r.key ? setKey(r.key) : setErr('Set DASHBOARD_PASSWORD in Vercel first.')))
+      .catch((e) => setErr(e instanceof Error ? e.message : 'Could not load the link.'));
+  }, []);
+  const url = key ? `${location.origin}/api/wallet/${key}` : '';
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(url); } catch { input.current?.select(); document.execCommand('copy'); }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+  return (
+    <Card title="Wallet shortcut">
+      <div className="stack">
+        <div className="small muted">Logs card payments on the Money page by itself, with no Claude messages used. A payment to a bill’s “Paid to” name ticks that bill; anything else goes in the budget, in a category guessed from the shop’s name.</div>
+        <div className="row">
+          <input ref={input} readOnly value={url || err || 'Loading…'} onFocus={(e) => e.target.select()} aria-label="Wallet shortcut link" />
+          <button className="btn" disabled={!url} onClick={copy}>{copied ? 'Copied ✓' : 'Copy'}</button>
+        </div>
+        <details className="small">
+          <summary className="bold" style={{ cursor: 'pointer' }}>How do I set up the shortcut?</summary>
+          <ol className="muted" style={{ margin: '0.6rem 0 0', paddingLeft: '1.2rem', display: 'grid', gap: '0.45rem' }}>
+            <li>Shortcuts → <b>Automation</b> → your <b>Transaction</b> automation (or <b>+</b> → <b>Transaction</b> for a new one). Pick the cards and <b>Run Immediately</b>. Remove any <b>Ask Claude</b> step.</li>
+            <li>Add <b>Get Contents of URL</b>. Paste the link above, then under the arrow: Method <b>POST</b>, Request Body <b>JSON</b>.</li>
+            <li>Add three Text fields: <b>merchant</b> = Shortcut Input → Merchant, <b>amount</b> = Shortcut Input → Amount, <b>card</b> = Shortcut Input → Card or Pass.</li>
+            <li>Optional: add <b>Show Notification</b> with <b>Contents of URL</b>, to see what was logged.</li>
+            <li>On a bill (Money → Bills → tap its name), fill in <b>Paid to</b> with the supplier’s name, so its payments tick it.</li>
+          </ol>
+          <p className="muted" style={{ marginTop: '0.5rem' }}>Wallet runs it for payments made with Apple Pay. Direct debits and bank transfers don’t go through Wallet, so tick those bills here as before. Keep the link private: anyone with it can log payments.</p>
+        </details>
+      </div>
+    </Card>
+  );
+}
+
 export default function SettingsPage() {
   const { settings, saveSettings, signOut } = useStore();
   const [name, setName] = useState(settings.name ?? '');
@@ -227,6 +267,7 @@ export default function SettingsPage() {
         </div>
       </Card>
       <div id="claude"><ClaudeCard /></div>
+      <div id="wallet"><WalletCard /></div>
       <Card title="Account">
         <div className="stack">
           <div className="small muted">Everything syncs between your phone and the board. To change the password, change DASHBOARD_PASSWORD in Vercel; every device is then signed out.</div>

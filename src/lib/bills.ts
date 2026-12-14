@@ -25,6 +25,17 @@ export function starterBills(now = new Date()): Bill[] {
   ];
 }
 
+/** Paying off a credit card moves money; what was bought with the card is already counted, so the budget leaves it out. */
+export const isTransfer = (b: Bill) => b.transfer ?? /credit card/i.test(b.group ?? '');
+
+/** "Acme Energy", "ACME ENERGY LTD" and "acmeenergy.co.uk" are one name. */
+export const plainName = (s: string) => s.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]/g, '');
+/** Whether a card payment's merchant (or a notification's text) names one of the bill's merchants. */
+export function billMatches(b: Bill, text: string): boolean {
+  const t = plainName(text);
+  return !!t && (b.merchants ?? []).some((m) => { const p = plainName(m); return p.length >= 2 && t.includes(p); });
+}
+
 export function dueInMonth(b: Bill, y: number, m: number) {
   if (!b.active) return false;
   const made = new Date(b.createdAt);

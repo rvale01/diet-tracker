@@ -9,9 +9,10 @@ import {
 import {
   CURRENCIES, dayLabel, extraNeeded, fmtMoney, goalOf, LOAN_EMOJIS, loanOrder, monthLabel, outlook, paidShare, withBalance,
 } from '../src/lib/loans.js';
+import { ALL_STEPS, findStep, goalForStage, STAGES, stageDone, stageNow } from '../src/lib/fde.js';
 import { categoriesOf, categoryOf, REGIONS, safeLink } from '../src/lib/places.js';
 import { matchProject, matchTag, projectsOf, todoTags } from '../src/lib/todoTags.js';
-import type { Expense, Goal, GoalArea, GoalKind, HabitDay, Loan, Place, Todo, Weight, Win } from '../src/lib/types.js';
+import type { Expense, Goal, GoalArea, GoalKind, HabitDay, LearnStep, Loan, Place, Todo, Weight, Win } from '../src/lib/types.js';
 import { addDaysKey, localDateKey } from './homehub.js';
 import { readCollection, settings, write } from './store.js';
 
@@ -484,6 +485,27 @@ export async function listTools() {
       },
       annotations: writeHints,
     },
+    {
+      name: 'list_fde_path',
+      title: 'List the FDE path',
+      description: 'The FDE (forward deployed engineer) learning path: four stages, one a quarter of 2027, each step with its id and whether it is done, and the next step.',
+      inputSchema: { type: 'object', properties: {} },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    {
+      name: 'update_fde_step',
+      title: 'Tick an FDE step',
+      description: 'Tick off (or un-tick) a step of the FDE path when the user says they finished it. Finishing a whole stage ticks its 2027 goal and adds a win.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          step: { type: 'string', description: 'The step\'s id from list_fde_path (e.g. q1-api) or words from its title (e.g. FastAPI).' },
+          done: { type: 'boolean', description: 'false to un-tick. Defaults to true.' },
+        },
+        required: ['step'],
+      },
+      annotations: { ...writeHints, idempotentHint: true },
+    },
   ];
 }
 
@@ -816,6 +838,38 @@ export async function callTool(name: string, args: Record<string, unknown>): Pro
       }
       await write([{ col: 'places', id, value: next }]);
       return `Updated "${p.title}"${next.done ? ': done ✓' : ''}.`;
+    }
+    case 'list_fde_path': {
+      const learn = await readCollection<LearnStep>('learn');
+      const now = stageNow(today()), done = ALL_STEPS.filter((x) => learn[x.id]?.done).length;
+      const next = ALL_STEPS.find((x) => x.stage >= now && !learn[x.id]?.done) ?? ALL_STEPS.find((x) => !learn[x.id]?.done);
+      const lines = [`Today is ${label(today())}. FDE path: ${done}/${ALL_STEPS.length} steps done; now in Q${now}.${next ? ` Next: ${next.title} (${next.id}).` : ' All done.'}`];
+      for (const st of STAGES) {
+        lines.push(`\nQ${st.n} · ${st.title} (${st.months}): ${stageDone(st, learn)}/${st.steps.length}. Outcome: ${st.outcome}`);
+        for (const x of st.steps) lines.push(`- [${learn[x.id]?.done ? 'x' : ' '}] ${x.title} · id ${x.id}`);
+      }
+      return lines.join('\n');
+    }
+    case 'update_fde_step': {
+      const step = findStep(String(args.step ?? ''));
+      if (!step) throw new ToolError(`No single FDE step matches "${String(args.step ?? '')}". Call list_fde_path for the ids.`);
+      const on = args.done !== false;
+      const [learn, goals] = await Promise.all([readCollection<LearnStep>('learn'), readCollection<Goal>('goals')]);
+      const writes: { col: 'learn' | 'goals' | 'wins'; id: string; value: unknown }[] = [{ col: 'learn', id: step.id, value: on ? { done: true, doneAt: today() } : null }];
+      const st = STAGES[step.stage - 1];
+      const after = { ...learn, [step.id]: { done: on, doneAt: on ? today() : null } };
+      const n = stageDone(st, after);
+      let extra = '';
+      if (on && n === st.steps.length) {
+        const g = goalForStage(st.n, Object.values(goals));
+        if (g && g.kind === 'tick' && !g.done) {
+          const ticked = { ...g, done: true, doneAt: today() };
+          writes.push({ col: 'goals', id: g.id, value: ticked }, { col: 'wins', id: autoWinId(g.id), value: autoWin(ticked, today(), Date.now()) });
+          extra = ` That finishes Q${st.n}, so "${g.title}" is ticked on the 2027 page and on the wins wall.`;
+        } else extra = ` That finishes Q${st.n}!`;
+      }
+      await write(writes);
+      return `${on ? 'Ticked' : 'Un-ticked'} "${step.title}" (Q${st.n}: ${n}/${st.steps.length}).${extra}`;
     }
     case 'list_loans': {
       const [loans, goals] = await Promise.all([readCollection<Loan>('loans'), readCollection<Goal>('goals')]);

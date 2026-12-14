@@ -1,6 +1,6 @@
 # Dashboard
 
-A personal dashboard for the phone and a kitchen tablet: **Today**, **2027** (goals by area, weekly habits, a wins wall, and karate belts earned with XP; areas and XP rules are in `src/lib/goals.ts`, the pictures in `src/components/GoalArt.tsx`), **Places** (things to do in London and places to see in the world, with starter ideas in `src/lib/places.ts`), **Money** (monthly bills checklist, budget, and **Loans**: each loan's balance on its way down, the 2027 goal tied to it, and what paying extra each month would do; the maths is in `src/lib/loans.ts`), **Calendar** (Google, iCloud and HomeHub), **Health** (the diet tracker, training timer and weight chart; finished rounds such as the Winter Arc are kept read-only at `/health/<round>`), **To-dos** (with tags such as Work or Personal, and projects inside a tag), and a **kitchen board** at `/board`.
+A personal dashboard for the phone and a kitchen tablet: **Today**, **2027** (goals by area, weekly habits, a wins wall, and karate belts earned with XP; areas and XP rules are in `src/lib/goals.ts`, the pictures in `src/components/GoalArt.tsx`), **FDE path** (a four-stage learning path, one stage a quarter, in `src/lib/fde.ts`; finishing a stage ticks its 2027 goal), **Places** (things to do in London and places to see in the world, with starter ideas in `src/lib/places.ts`), **Money** (monthly bills checklist, budget, and **Loans**: each loan's balance on its way down, the 2027 goal tied to it, and what paying extra each month would do; the maths is in `src/lib/loans.ts`), **Calendar** (Google, iCloud and HomeHub), **Health** (the diet tracker, training timer and weight chart; finished rounds such as the Winter Arc are kept read-only at `/health/<round>`), **To-dos** (with tags such as Work or Personal, and projects inside a tag), and a **kitchen board** at `/board`.
 
 - React, Vite and TypeScript, deployed on Vercel.
 - Data lives in Upstash Redis (keys start with `pd:`), so the phone and the board stay in sync.
@@ -20,6 +20,12 @@ Calendar links (Google "secret address in iCal format", iCloud public calendar l
 ## Claude connector
 
 `/api/mcp/<key>` is a small MCP server, so Claude can add, edit, tag and tick off to-dos, log spending and weigh-ins, read and update the 2027 goals (log wins, tick goals and habits, add goals), add or tick off places, and log loan balances (for example from a screenshot of the lender's page), when asked in a chat. Copy the link from **Settings → Claude** and add it in Claude as a custom connector with no authentication. The key comes from `DASHBOARD_PASSWORD`, so changing the password changes the link. Tools are in `server/connector.ts`.
+
+## Wallet shortcut
+
+`/api/wallet/<key>` takes card payments from an iPhone Shortcuts automation (Wallet → Transaction → Get Contents of URL, POST JSON `{ merchant, amount, card }`, or `{ text }` with a bank notification). A payment to a name listed in a bill's **Paid to** ticks that bill for the month; anything else is logged in the budget, in a category guessed from the shop's name. It answers with one line to show as a notification. The link is in **Settings → Wallet shortcut**; its key comes from `DASHBOARD_PASSWORD` too, but differs from the connector's. Code: `server/wallet.ts`.
+
+Bills in the **Credit cards** group (or any bill marked as paying off a card) are left out of the budget: what was bought with the card is counted when it is bought.
 
 ## Run locally
 
