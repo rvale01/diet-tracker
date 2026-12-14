@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { BillRow } from '../components/BillsDue';
 import { Card, PageHead, Sheet } from '../components/ui';
-import { BILL_ICONS, groupBills, monthBills, OTHER_GROUP, paidTotal, parseMoney } from '../lib/bills';
+import { BILL_ICONS, groupBills, isTransfer, monthBills, OTHER_GROUP, paidTotal, parseMoney } from '../lib/bills';
 import { useCalendar } from '../lib/calendar';
 import { DEFAULT_CATEGORIES } from '../lib/categories';
 import { daysInMonth, fmtDay, money, pad, relDay, todayKey, uid } from '../lib/dates';
@@ -34,11 +34,13 @@ function BillEditor({ bill, groups, onClose }: { bill: Bill | null; groups: stri
     startMonth: new Date().getMonth() + 1, method: 'manual', active: true, createdAt: new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime(), order: 50,
   });
   const [amount, setAmount] = useState(bill?.amount != null ? String(bill.amount) : '');
+  const [merchants, setMerchants] = useState((bill?.merchants ?? []).join(', '));
   const [newGroup, setNewGroup] = useState('');
   const set = (patch: Partial<Bill>) => setB((x) => ({ ...x, ...patch }));
   const save = () => {
     const group = b.group === '__new' ? newGroup.trim() || OTHER_GROUP : b.group;
-    put('bills', b.id, { ...b, group, name: b.name.trim(), amount: parseMoney(amount) });
+    const names = [...new Set(merchants.split(',').map((x) => x.trim()).filter(Boolean))].slice(0, 6);
+    put('bills', b.id, { ...b, group, name: b.name.trim(), amount: parseMoney(amount), merchants: names.length ? names : undefined });
     onClose();
   };
   return (
@@ -76,6 +78,11 @@ function BillEditor({ bill, groups, onClose }: { bill: Bill | null; groups: stri
         </div>}
       </div>
       <p className="tiny faint">Leave the amount empty if it changes every month: you type what you paid when you tick it, and last month’s amount is suggested.</p>
+      <div className="field"><label htmlFor="bill-merchants">Paid to (for the Wallet shortcut)</label>
+        <input id="bill-merchants" value={merchants} onChange={(e) => setMerchants(e.target.value)} placeholder="e.g. the supplier's name; several with commas" />
+      </div>
+      <label className="row small check-line"><input type="checkbox" checked={isTransfer({ ...b, group: b.group === '__new' ? newGroup : b.group })} onChange={(e) => set({ transfer: e.target.checked })} />
+        Paying off a credit card: not counted in the budget, because what you bought with the card is counted already</label>
       <div className="row">
         {bill && <button className="btn danger" onClick={() => { if (confirm(`Delete ${bill.name}? Its payment history stays in your budget.`)) { put('bills', bill.id, null); onClose(); } }}>Delete</button>}
         <div className="grow" />
@@ -150,7 +157,10 @@ function BudgetTab() {
   const [budgetInput, setBudgetInput] = useState(String(budget.monthly || ''));
 
   const expenses = useMemo(() => Object.values(data.expenses).filter((e) => e.date.startsWith(key)).sort((a, b) => b.date.localeCompare(a.date)), [data.expenses, key]);
-  const billsPaid = monthBills(Object.values(data.bills), data.billPayments, y, m).filter((x) => x.paid).reduce((s, x) => s + (x.paid?.amount ?? 0), 0);
+  // Card repayments move money to pay for things already counted (bills paid by card, spending logged), so they stay out.
+  const paidBills = monthBills(Object.values(data.bills), data.billPayments, y, m).filter((x) => x.paid);
+  const billsPaid = paidBills.filter((x) => !isTransfer(x.bill)).reduce((s, x) => s + (x.paid?.amount ?? 0), 0);
+  const cardsPaid = paidBills.filter((x) => isTransfer(x.bill)).reduce((s, x) => s + (x.paid?.amount ?? 0), 0);
   const spentExp = expenses.reduce((s, e) => s + e.amount, 0);
   const spent = spentExp + (budget.includeBills ? billsPaid : 0);
   const left = budget.monthly - spent;
@@ -184,6 +194,7 @@ function BudgetTab() {
             <div className="bar-inner" style={{ width: `${Math.min((spent / budget.monthly) * 100, 100)}%`, background: spent > budget.monthly ? 'var(--red)' : spent > budget.monthly * 0.85 ? 'var(--orange)' : undefined }} />
           </div>
         )}
+        {cardsPaid > 0 && <p className="tiny faint" style={{ marginTop: '0.7rem' }}>💳 {money(cardsPaid)} of credit card repayments is left out: what you bought with the cards is counted already.</p>}
       </Card>
 
       <Card title="Add spending">

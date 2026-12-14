@@ -46,7 +46,7 @@ describe('Claude connector', () => {
   it('lists the tools with the spending categories and to-do tags', async () => {
     const tools = (await rpc('tools/list')).body.result.tools;
     const byName = (n: string) => tools.find((t: { name: string }) => t.name === n);
-    expect(tools.map((t: { name: string }) => t.name)).toEqual(['add_todo', 'list_todos', 'complete_todo', 'update_todo', 'add_expense', 'log_weight', 'list_goals', 'log_win', 'update_goal', 'reorder_goals', 'tick_habit', 'add_goal', 'import_goals', 'list_places', 'add_place', 'add_places', 'update_place', 'list_loans', 'update_loan']);
+    expect(tools.map((t: { name: string }) => t.name)).toEqual(['add_todo', 'list_todos', 'complete_todo', 'update_todo', 'add_expense', 'log_weight', 'list_goals', 'log_win', 'update_goal', 'reorder_goals', 'tick_habit', 'add_goal', 'import_goals', 'list_places', 'add_place', 'add_places', 'update_place', 'list_loans', 'update_loan', 'list_fde_path', 'update_fde_step']);
     expect(byName('add_expense').inputSchema.properties.category.enum).toContain('🛒 Groceries');
     expect(byName('add_todo').inputSchema.properties.tag.enum).toEqual(['💼 Work', '🙋 Personal', '🏠 Home']);
   });
@@ -236,5 +236,22 @@ describe('Claude connector', () => {
     const list = (await call('list_loans', {})).content[0].text;
     expect(list).toContain('🎓 Course loan (Plan X)');
     expect(list).toContain('🚲 Bike loan');
+  });
+
+  it('ticks FDE steps, and finishing a stage ticks its goal', async () => {
+    await call('add_goal', { area: 'Career', title: 'Study, Q1: the first stage (FDE)' });
+    const list = (await call('list_fde_path', {})).content[0].text;
+    expect(list).toContain('Q1 · Backend and Python foundations');
+    expect(list).toContain('id q1-api');
+    expect((await call('update_fde_step', { step: 'FastAPI' })).content[0].text).toContain('Ticked "Build a REST API with FastAPI" (Q1: 1/7)');
+    expect((await call('update_fde_step', { step: 'nothing like this' })).isError).toBe(true);
+    for (const id of ['q1-python', 'q1-sql', 'q1-tests', 'q1-ship', 'q1-integrate']) await call('update_fde_step', { step: id });
+    const last = (await call('update_fde_step', { step: 'q1-read' })).content[0].text;
+    expect(last).toContain('That finishes Q1, so "Study, Q1: the first stage (FDE)" is ticked');
+    const goal = Object.values(await readCollection<any>('goals')).find((g) => g.title === 'Study, Q1: the first stage (FDE)')!;
+    expect(goal.done).toBe(true);
+    expect((await readCollection<any>('wins'))[`auto-${goal.id}`]).toBeTruthy();
+    expect((await call('update_fde_step', { step: 'q1-read', done: false })).content[0].text).toContain('Un-ticked');
+    expect((await readCollection<any>('learn'))['q1-read']).toBeUndefined();
   });
 });

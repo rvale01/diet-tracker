@@ -4,6 +4,7 @@
   "outputDirectory": "dist",
   "rewrites": [
     { "source": "/api/mcp/:key", "destination": "/api/mcp?key=:key" },
+    { "source": "/api/wallet/:key", "destination": "/api/wallet?key=:key" },
     { "source": "/((?!api/|assets/|spring-2026/|.*\\..*).*)", "destination": "/index.html" }
   ]
 }

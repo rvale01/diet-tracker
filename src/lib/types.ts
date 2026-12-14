@@ -28,6 +28,10 @@ export interface Bill {
   /** Day of the month it is due, or null for "any time this month". */
   dueDay: number | null;
   frequency: BillFrequency; startMonth: number; method: 'dd' | 'manual'; active: boolean; createdAt: number; order?: number;
+  /** Paying off a credit card (or a loan): money moving, not spending, so the budget leaves it out. Unset: true for the Credit cards group. */
+  transfer?: boolean;
+  /** Card payments to these names tick this bill (the Wallet shortcut, see server/wallet.ts), e.g. a supplier's name. */
+  merchants?: string[];
 }
 /** One per bill per month (id "billId:YYYY-MM"), so ticks reset every month by themselves. */
 export interface BillPayment { paidAt: number; amount: number }
@@ -38,7 +42,17 @@ export interface Todo {
   /** Free text, grouped inside the tag, e.g. "Kookash". */
   project?: string | null;
 }
-export interface Expense { id: string; date: string; amount: number; category: string; note: string }
+export interface Expense {
+  id: string; date: string; amount: number; category: string; note: string;
+  /** 'wallet': logged by the Wallet shortcut. */
+  source?: 'wallet';
+  /** Where it was paid, as the card payment named it. */
+  merchant?: string;
+  createdAt?: number;
+}
+
+/** One ticked step of the FDE path (id = the step's id in src/lib/fde.ts). */
+export interface LearnStep { done: boolean; doneAt: string | null }
 
 // ── 2027 goals (see src/lib/goals.ts) ──
 /** An area's own settings (id = the area's id). Areas not listed in goals.ts AREAS are custom ones and need a name. */
@@ -119,6 +133,7 @@ export interface Data {
   habitDays: Record<string, HabitDay>;
   places: Record<string, Place>;
   loans: Record<string, Loan>;
+  learn: Record<string, LearnStep>;
 }
 export type Collection = keyof Data;
 
