@@ -1,6 +1,6 @@
 // Loans on the Money page: balances over time, and how long they take to pay down. Shared with the Claude connector
 // (server/connector.ts), so this is plain arithmetic on numbers and YYYY-MM-DD keys (no time zones).
-import type { Goal, Loan } from './types';
+import type { Goal, Loan } from './types.js';
 
 export const CURRENCIES = ['£', '€', '$'] as const;
 export const LOAN_EMOJIS = ['🎓', '🏦', '🌍', '🏠', '🚗', '💳', '📱', '🧾'];

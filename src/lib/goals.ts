@@ -1,7 +1,7 @@
 // The 2027 goals page: areas, goal progress, XP and karate belts. Shared with the Claude connector (server/connector.ts),
 // so everything here is plain calendar arithmetic on YYYY-MM-DD keys (no time zones).
-import { fmtMoney, isMoneyUnit } from './loans';
-import type { Goal, GoalArea, HabitDay, Loan, Weight, Win } from './types';
+import { fmtMoney, isMoneyUnit } from './loans.js';
+import type { Goal, GoalArea, HabitDay, Loan, Weight, Win } from './types.js';
 
 export const SEASON = 2027;
 /** Everything logged from here on counts towards the season (December is pre-season). */

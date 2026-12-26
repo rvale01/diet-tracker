@@ -1,5 +1,5 @@
-import { daysInMonth, keyOf, monthKey, pad, parseKey, todayKey } from './dates';
-import type { Bill, BillPayment } from './types';
+import { daysInMonth, keyOf, monthKey, pad, parseKey, todayKey } from './dates.js';
+import type { Bill, BillPayment } from './types.js';
 
 export const BILL_ICONS = ['🏠', '⚡', '🔥', '💧', '🚿', '🏛️', '🏦', '💳', '📱', '🌐', '📺', '🎵', '🏋️', '🚗', '🛡️', '🐾'];
 export const OTHER_GROUP = 'Other';

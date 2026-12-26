@@ -1,7 +1,7 @@
 // The FDE (forward deployed engineer) path on the /fde page: four stages, one a quarter, each ending in something
 // to show. Ticks are stored per step id (collection `learn`), so step ids never change once published; new steps get
 // new ids. Each stage can tick the 2027 goal whose title names it ("FDE … Q1").
-import type { Goal, LearnStep } from './types';
+import type { Goal, LearnStep } from './types.js';
 
 export interface Step { id: string; title: string; detail: string; link?: string }
 export interface Stage {

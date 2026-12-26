@@ -1,6 +1,6 @@
 // Places: things to do in London and places to see in the world. Categories, regions and the starter ideas added once
 // on first load (src/App.tsx). Shared with the Claude connector, so no browser-only code here.
-import type { Place } from './types';
+import type { Place } from './types.js';
 
 export type PlaceList = Place['list'];
 export interface Category { id: string; label: string; emoji: string }
