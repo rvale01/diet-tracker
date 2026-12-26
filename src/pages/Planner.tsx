@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } 
 import { Link, useLocation } from 'react-router-dom';
 import { Sheet } from '../components/ui';
 import { YearArt } from '../components/YearArt';
-import { useAgenda, type AgendaItem } from '../lib/agenda';
+import { useAgenda } from '../lib/agenda';
 import { addDays, daysInMonth, fmtDay, todayKey, uid } from '../lib/dates';
 import { countText, isDone, progressOf, SEASON, withLive } from '../lib/goals';
 import { fmtMoney, isMoneyUnit } from '../lib/loans';
@@ -30,10 +30,10 @@ export default function PlannerPage() {
   const say = (text: string, undo?: () => void) => setToast({ id: Date.now(), text, undo });
   return (
     <div className="pn">
-      <div className="pn-switch" role="tablist" aria-label="Planner view">
+      {year && <div className="pn-switch" role="tablist" aria-label="Planner view">
         <Link role="tab" aria-selected={!year} className={!year ? 'on' : ''} to="/plan">Week</Link>
         <Link role="tab" aria-selected={year} className={year ? 'on' : ''} to="/plan/year">Year</Link>
-      </div>
+      </div>}
       {year ? <YearView say={say} /> : <WeekView say={say} />}
       {toast && (
         <div className="pn-toast" role="status" key={toast.id}>
@@ -91,13 +91,16 @@ function QuickAdd({ base, onAdd, autoFocus }: { base: string; onAdd: (d: Draft) 
 
 // ─────────────────────────────── Week ───────────────────────────────
 
+/** A strip across the week: a trip, a project or a calendar event over several days. */
+interface Strip { key: string; title: string; color: string; a: number; b: number; plan?: Plan; lane?: number }
+
 function WeekView({ say }: { say: (t: string, undo?: () => void) => void }) {
   const t = todayKey();
   const [start, setStart] = useState(() => mondayOf(t));
   const days = Array.from({ length: 7 }, (_, i) => addDays(start, i));
   const end = days[6];
   const { plans, add, save, remove, tick } = usePlans(say);
-  const { byDay } = useAgenda(start, end);
+  const { items } = useAgenda(start, end);
   const occ = useMemo(() => planDays(plans, start, end), [plans, start, end]);
   const [editing, setEditing] = useState<{ plan: Plan | null; date: string } | null>(null);
   const [over, setOver] = useState<string | null>(null);
@@ -105,9 +108,27 @@ function WeekView({ say }: { say: (t: string, undo?: () => void) => void }) {
   // On a phone the days stack: bring today into view when the week opens.
   useEffect(() => {
     if (innerWidth >= 980 || start !== mondayOf(t)) return;
-    const x = setTimeout(() => document.getElementById('pn-today')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 300);
+    const x = setTimeout(() => document.getElementById('pw-today')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 300);
     return () => clearTimeout(x);
   }, [start, t]);
+
+  // Things over several days become one strip each, above the days, instead of a card on every day.
+  const strips = useMemo(() => {
+    const out = new Map<string, Strip>();
+    const col = (d: string) => days.indexOf(d);
+    for (const o of occ) if (o.span) {
+      const s0 = out.get(o.plan.id), i = col(o.date);
+      if (s0) s0.b = Math.max(s0.b, i); else out.set(o.plan.id, { key: o.plan.id, title: `${kindOf(o.plan.kind).icon} ${o.plan.title}`, color: tagColor(o.plan.tag, o.plan.kind), a: i, b: i, plan: o.plan });
+    }
+    for (const it of items) if (it.kind !== 'plan' && it.span) {
+      const id = it.key.split('|')[0], s0 = out.get(id), i = col(it.day);
+      if (s0) s0.b = Math.max(s0.b, i); else out.set(id, { key: id, title: it.title, color: it.color, a: i, b: i });
+    }
+    const lanes: number[] = [];
+    return [...out.values()].sort((x, y) => x.a - y.a || y.b - y.a - (x.b - x.a)).map((st) => {
+      let l = lanes.findIndex((e) => e < st.a); if (l < 0) { l = lanes.length; lanes.push(-1); } lanes[l] = st.b; return { ...st, lane: l };
+    });
+  }, [occ, items, start]);
 
   const drop = (e: DragEvent, day: string) => {
     e.preventDefault(); setOver(null);
@@ -115,66 +136,92 @@ function WeekView({ say }: { say: (t: string, undo?: () => void) => void }) {
     if (!p || p.repeat || p.date === day) return;
     save(movedTo(p, day), p);
   };
-  const range = `${fmtDay(start, { day: 'numeric', month: 'short' })} to ${fmtDay(end, { day: 'numeric', month: 'short' })}`;
+  const thisWeek = start === mondayOf(t);
 
   return (
-    <>
-      <header className="pn-head">
+    <div className="pw">
+      <header className="pw-head">
         <div>
           <h1>Your <em>week</em></h1>
-          <div className="muted">{range}</div>
+          <div className="pw-sub">{fmtDay(start, { day: 'numeric', month: 'short' })} to {fmtDay(end, { day: 'numeric', month: 'short' })}</div>
         </div>
-        <div className="pn-nav">
-          <button className="icon-btn" onClick={() => setStart(addDays(start, -7))} aria-label="Previous week">‹</button>
-          <button className="btn small" onClick={() => setStart(mondayOf(t))} disabled={start === mondayOf(t)}>Now</button>
-          <button className="icon-btn" onClick={() => setStart(addDays(start, 7))} aria-label="Next week">›</button>
+        <div className="pw-nav">
+          <button onClick={() => setStart(addDays(start, -7))} aria-label="Previous week">‹</button>
+          <button className={thisWeek ? 'on' : ''} onClick={() => setStart(mondayOf(t))}>Now</button>
+          <button onClick={() => setStart(addDays(start, 7))} aria-label="Next week">›</button>
+          <Link to="/plan/year" className="pw-pill">Year view</Link>
         </div>
       </header>
-      <section className="card"><QuickAdd base={base} onAdd={add} /></section>
 
-      <div className="pn-week">
+      <section className="pw-quick"><QuickAdd base={base} onAdd={add} /></section>
+
+      {strips.length > 0 && (
+        <div className="pw-strips" style={{ gridTemplateRows: `repeat(${Math.max(...strips.map((x) => x.lane!)) + 1}, auto)` }}>
+          {strips.map((st) => {
+            const inner = <><i style={{ background: st.color }} /><span className="pw-strip-t">{st.title}</span><span className="pw-range">{st.a === st.b ? WEEKDAYS[st.a] : `${WEEKDAYS[st.a]} – ${WEEKDAYS[st.b]}`}</span></>;
+            const style = { gridColumn: `${st.a + 1} / ${st.b + 2}`, gridRow: st.lane! + 1, ['--c' as string]: st.color };
+            return st.plan
+              ? <button key={st.key} className="pw-strip" style={style} onClick={() => setEditing({ plan: st.plan!, date: st.plan!.date })}>{inner}</button>
+              : <div key={st.key} className="pw-strip" style={style} title="From your calendar">{inner}</div>;
+          })}
+        </div>
+      )}
+
+      <div className="pw-days">
         {days.map((d) => {
-          const mine = occ.filter((o) => o.date === d);
-          const others = (byDay.get(d) ?? []).filter((it) => it.kind !== 'plan');
+          const mine = occ.filter((o) => o.date === d && !o.span).sort((x, y) => (x.plan.time ?? '99').localeCompare(y.plan.time ?? '99'));
+          const others = items.filter((it) => it.day === d && it.kind !== 'plan' && !it.span);
+          const empty = !mine.length && !others.length;
           return (
-            <section key={d} id={d === t ? 'pn-today' : undefined} className={`pn-day ${d === t ? 'today' : ''} ${d < t ? 'past' : ''} ${over === d ? 'over' : ''} ${!mine.length && !others.length ? 'empty' : ''}`}
+            <section key={d} id={d === t ? 'pw-today' : undefined}
+              className={`pw-day ${d === t ? 'today' : ''} ${d < t ? 'past' : ''} ${over === d ? 'over' : ''} ${empty ? 'empty' : ''}`}
               onDragOver={(e) => { e.preventDefault(); setOver(d); }} onDragLeave={() => setOver((o) => (o === d ? null : o))} onDrop={(e) => drop(e, d)}>
-              <div className="pn-day-head"><span>{WEEKDAYS[weekdayOf(d)]}</span><b>{Number(d.slice(8))}</b></div>
-              {mine.map((o) => <PlanCard key={`${o.plan.id}|${o.date}`} o={o} onTick={() => tick(o)} onOpen={() => setEditing({ plan: o.plan, date: o.date })} />)}
-              {others.map((it) => <OtherCard key={it.key} it={it} />)}
-              <button className="pn-add-day" onClick={() => setEditing({ plan: null, date: d })} aria-label={`Add a plan on ${fmtDay(d)}`}>＋</button>
+              <div className="pw-day-head"><span>{WEEKDAYS[weekdayOf(d)]}</span><b>{Number(d.slice(8))}</b></div>
+              <div className="pw-items">
+                {mine.map((o) => <WeekItem key={`${o.plan.id}|${o.date}`} o={o} onTick={() => tick(o)} onOpen={() => setEditing({ plan: o.plan, date: o.date })} />)}
+                {others.map((it) => (
+                  <div key={it.key} className="pw-item other" title={it.kind === 'event' ? 'From your calendar' : it.kind === 'reminder' ? 'From Reminders' : 'A bill'}>
+                    <span className="pw-when"><i style={{ background: it.color }} />{it.time ?? (it.kind === 'reminder' ? 'Reminder' : it.kind === 'event' ? 'All day' : 'Bill')}</span>
+                    <span className="pw-what">{it.title}</span>
+                  </div>
+                ))}
+              </div>
+              <button className="pw-add" onClick={() => setEditing({ plan: null, date: d })} aria-label={`Add a plan on ${fmtDay(d)}`}>+ add</button>
             </section>
           );
         })}
       </div>
       {editing && <PlanSheet plan={editing.plan} date={editing.date} onClose={() => setEditing(null)}
         onSave={(p, before) => { before ? save(p, before) : add(p); setEditing(null); }} onDelete={(p) => { remove(p); setEditing(null); }} />}
-    </>
+    </div>
   );
 }
 
-function PlanCard({ o, onTick, onOpen }: { o: Occurrence; onTick: () => void; onOpen: () => void }) {
+/** A plan in the week: time and tag, then what it is. Tap to edit, the dot to tick, drag to move. */
+function WeekItem({ o, onTick, onOpen }: { o: Occurrence; onTick: () => void; onOpen: () => void }) {
   const p = o.plan, c = tagColor(p.tag, p.kind);
   return (
-    <div className={`pn-card ${o.done ? 'done' : ''}`} style={{ borderLeftColor: c }} draggable={!p.repeat}
+    <div className={`pw-item ${o.done ? 'done' : ''}`} draggable={!p.repeat}
       onDragStart={(e) => { e.dataTransfer.setData('text/plain', p.id); e.dataTransfer.effectAllowed = 'move'; }}>
-      <button className="pn-tick" onClick={onTick} aria-pressed={o.done} aria-label={`${o.done ? 'Untick' : 'Tick'} ${p.title}`} style={{ borderColor: c, background: o.done ? c : undefined }}>{o.done ? '✓' : ''}</button>
-      <button className="pn-card-body" onClick={onOpen}>
-        <span className="pn-meta">{[p.time, p.tag].filter(Boolean).join(' · ')}{p.repeat ? ' ↻' : ''}{o.span ? ` · day ${o.span.n}/${o.span.of}` : ''}</span>
-        <span className="pn-title">{p.kind !== 'task' && p.kind !== 'event' ? `${kindOf(p.kind).icon} ` : ''}{p.title}</span>
+      <button className="pw-dot" onClick={onTick} aria-pressed={o.done} aria-label={`${o.done ? 'Untick' : 'Tick'} ${p.title}`} style={{ ['--c' as string]: c }}>{o.done ? '✓' : ''}</button>
+      <button className="pw-body" onClick={onOpen}>
+        <span className="pw-when">{[p.time, p.tag].filter(Boolean).join(', ') || kindOf(p.kind).label}{p.repeat ? ' ↻' : ''}</span>
+        <span className="pw-what">{p.kind === 'milestone' || p.kind === 'birthday' ? `${kindOf(p.kind).icon} ` : ''}{p.title}</span>
       </button>
     </div>
   );
 }
 
-/** A calendar event, bill or reminder: shown for context, edited where it lives. */
-function OtherCard({ it }: { it: AgendaItem }) {
+/** A plan card for the Year view's day sheet. */
+function PlanCard({ o, onTick, onOpen }: { o: Occurrence; onTick: () => void; onOpen: () => void }) {
+  const p = o.plan, c = tagColor(p.tag, p.kind);
   return (
-    <div className="pn-card other" style={{ borderLeftColor: it.color }} title={it.kind === 'event' ? 'From your calendar' : it.kind === 'reminder' ? 'From Reminders' : 'A bill'}>
-      <span className="pn-card-body">
-        <span className="pn-meta">{[it.time, it.kind === 'event' ? 'Calendar' : it.kind === 'reminder' ? 'Reminder' : 'Bill'].filter(Boolean).join(' · ')}</span>
-        <span className="pn-title">{it.title}</span>
-      </span>
+    <div className={`pn-card ${o.done ? 'done' : ''}`} style={{ borderLeftColor: c }}>
+      <button className="pn-tick" onClick={onTick} aria-pressed={o.done} aria-label={`${o.done ? 'Untick' : 'Tick'} ${p.title}`} style={{ borderColor: c, background: o.done ? c : undefined }}>{o.done ? '✓' : ''}</button>
+      <button className="pn-card-body" onClick={onOpen}>
+        <span className="pn-meta">{[p.time, p.tag].filter(Boolean).join(' · ')}{p.repeat ? ' ↻' : ''}{o.span ? ` · day ${o.span.n}/${o.span.of}` : ''}</span>
+        <span className="pn-title">{p.kind !== 'task' && p.kind !== 'event' ? `${kindOf(p.kind).icon} ` : ''}{p.title}</span>
+      </button>
     </div>
   );
 }
@@ -214,7 +261,7 @@ function YearView({ say }: { say: (t: string, undo?: () => void) => void }) {
         <div className="yr-hero-in">
           <span className="yr-kicker">One year, one plan</span>
           <div className="yr-big"><b>{YEAR}</b><span>{toGo > 0 ? <><em>T−{toGo}</em> {toGo === 1 ? 'day' : 'days'} to go</> : dayN <= 365 ? <><em>Day {dayN}</em> of 365</> : 'Done'}</span></div>
-          <blockquote className="yr-quote">«Qualunque cosa tu scelga, te ne pentirai.»<cite>Kierkegaard</cite></blockquote>
+          <blockquote className="yr-quote">“Whatever you choose, you will regret it.”<cite>Kierkegaard</cite></blockquote>
           <HeadlineGoal goals={goals} goal={headline} onPick={(id) => put('meta', 'yearGoal', { id })} />
         </div>
       </section>
