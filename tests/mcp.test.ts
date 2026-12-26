@@ -46,7 +46,7 @@ describe('Claude connector', () => {
   it('lists the tools with the spending categories and to-do tags', async () => {
     const tools = (await rpc('tools/list')).body.result.tools;
     const byName = (n: string) => tools.find((t: { name: string }) => t.name === n);
-    expect(tools.map((t: { name: string }) => t.name)).toEqual(['add_todo', 'list_todos', 'complete_todo', 'update_todo', 'add_expense', 'log_weight', 'list_goals', 'log_win', 'update_goal', 'reorder_goals', 'tick_habit', 'add_goal', 'import_goals', 'list_places', 'add_place', 'add_places', 'update_place', 'list_loans', 'update_loan', 'list_fde_path', 'update_fde_step']);
+    expect(tools.map((t: { name: string }) => t.name)).toEqual(['add_todo', 'list_todos', 'complete_todo', 'update_todo', 'add_expense', 'log_weight', 'list_goals', 'log_win', 'update_goal', 'reorder_goals', 'tick_habit', 'add_goal', 'import_goals', 'list_places', 'add_place', 'add_places', 'update_place', 'list_loans', 'update_loan', 'list_fde_path', 'update_fde_step', 'list_plans', 'add_plan', 'update_plan']);
     expect(byName('add_expense').inputSchema.properties.category.enum).toContain('🛒 Groceries');
     expect(byName('add_todo').inputSchema.properties.tag.enum).toEqual(['💼 Work', '🙋 Personal', '🏠 Home']);
   });
@@ -253,5 +253,22 @@ describe('Claude connector', () => {
     expect((await readCollection<any>('wins'))[`auto-${goal.id}`]).toBeTruthy();
     expect((await call('update_fde_step', { step: 'q1-read', done: false })).content[0].text).toContain('Un-ticked');
     expect((await readCollection<any>('learn'))['q1-read']).toBeUndefined();
+  });
+
+  it('adds, lists, ticks, moves and deletes planner plans', async () => {
+    const added = (await call('add_plan', { text: 'pottery class every tue 18:30' })).content[0].text;
+    expect(added).toMatch(/Added to the planner: 18:30 Pottery class · Event, Learning · Every Tue · id (\S+)\./);
+    const trip = (await call('add_plan', { text: 'Seaside trip 3-5 may 2031' })).content[0].text;
+    const tripId = trip.match(/id (\S+)\.$/)![1];
+    const list = (await call('list_plans', { from: '2031-05-01', to: '2031-05-07' })).content[0].text;
+    expect(list).toContain('Seaside trip · Trip, Fun');
+    expect(list).toContain('Pottery class');
+    expect((await call('update_plan', { id: tripId, move_to: '2031-06-01' })).content[0].text).toContain('1 Jun');
+    expect((await readCollection<any>('plans'))[tripId]).toMatchObject({ date: '2031-06-01', end: '2031-06-03' });
+    expect((await call('update_plan', { id: tripId, done: true })).content[0].text).toContain('[x] Seaside trip');
+    expect((await call('add_plan', { text: '' })).isError).toBe(true);
+    expect((await call('add_plan', { title: 'X', tag: 'Nope' })).isError).toBe(true);
+    expect((await call('update_plan', { id: tripId, delete: true })).content[0].text).toBe('Deleted "Seaside trip".');
+    expect((await readCollection<any>('plans'))[tripId]).toBeUndefined();
   });
 });

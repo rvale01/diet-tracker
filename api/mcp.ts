@@ -13,6 +13,7 @@ const INSTRUCTIONS =
   'When they share a screenshot, photo or link of a place, identify it and add it there. ' +
   'And their loans (Money page, Loans tab): list_loans, update_loan. When they share a screenshot of a loan or student loan balance, log it with update_loan. ' +
   'And their FDE learning path: list_fde_path, update_fde_step when they finish a step. ' +
+  'And their Planner (week and 2027 year views): list_plans, add_plan (plain words like "dentist tue 4pm" work), update_plan. ' +
   'Dates are UK dates; list_todos and list_goals give today\'s date.';
 
 type Msg = { jsonrpc?: string; id?: string | number | null; method?: string; params?: any };
