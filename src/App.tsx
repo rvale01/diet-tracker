@@ -10,6 +10,7 @@ import BoardPage from './pages/Board';
 import CalendarPage from './pages/Calendar';
 import GoalsPage from './pages/Goals';
 import PlacesPage from './pages/Places';
+import WardrobePage from './pages/Wardrobe';
 import FdePage from './pages/Fde';
 import PlannerPage from './pages/Planner';
 import HealthPage, { HealthArchivePage } from './pages/Health';
@@ -67,6 +68,7 @@ export default function App() {
         <Route index element={<TodayPage />} />
         <Route path="/2027" element={<GoalsPage />} />
         <Route path="/places" element={<PlacesPage />} />
+        <Route path="/wardrobe" element={<WardrobePage />} />
         <Route path="/fde" element={<FdePage />} />
         <Route path="/plan" element={<PlannerPage />} />
         <Route path="/plan/year" element={<PlannerPage />} />

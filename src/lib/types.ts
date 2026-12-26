@@ -124,6 +124,30 @@ export interface Place {
   fav?: boolean;
 }
 
+// ── Wardrobe (see src/lib/wardrobe.ts) ──
+export type GarmentKind = 'top' | 'bottom' | 'dress' | 'layer' | 'coat' | 'shoes' | 'bag' | 'accessory';
+export type Occasion = 'casual' | 'work' | 'smart' | 'sport';
+/** One item of clothing. Its photo is kept apart (collection garmentPhotos), so the app's regular checks stay small. */
+export interface Garment {
+  id: string; name: string; kind: GarmentKind;
+  /** Main colour: an id from COLOURS. */
+  colour: string;
+  occasions: Occasion[];
+  /** 1 light, 2 medium, 3 warm. */
+  warmth: 1 | 2 | 3;
+  note?: string;
+  /** Every day it was worn (YYYY-MM-DD), oldest first. */
+  wears: string[];
+  /** Suggest it more often. */
+  wearMore?: boolean;
+  fav?: boolean;
+  /** In the wash: left out of the suggestions. */
+  wash?: boolean;
+  /** When its photo was last changed; unset = no photo. */
+  photoAt?: number | null;
+  createdAt: number;
+}
+
 // ── Loans (see src/lib/loans.ts) ──
 /** A balance on a date, as the lender's page showed it. */
 export interface LoanPoint { date: string; balance: number }
@@ -167,6 +191,7 @@ export interface Data {
   wins: Record<string, Win>;
   habitDays: Record<string, HabitDay>;
   places: Record<string, Place>;
+  garments: Record<string, Garment>;
   loans: Record<string, Loan>;
   learn: Record<string, LearnStep>;
   reminders: Record<string, Reminder>;

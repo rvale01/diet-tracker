@@ -11,6 +11,7 @@ const LINKS = [
   { to: '/plan', ico: '🗓️', label: 'Planner' },
   { to: '/fde', ico: '🧭', label: 'FDE path' },
   { to: '/places', ico: '🗺️', label: 'Places' },
+  { to: '/wardrobe', ico: '👗', label: 'Wardrobe' },
   { to: '/money', ico: '💷', label: 'Money' },
   { to: '/calendar', ico: '📅', label: 'Calendar', main: true },
   { to: '/health', ico: '🥋', label: 'Health' },

@@ -14,7 +14,8 @@ import { categoriesOf, categoryOf, REGIONS, safeLink } from '../src/lib/places.j
 import { KINDS as PLAN_KINDS, kindOf, movedTo, planDays, repeatText, TAGS, withDone } from '../src/lib/plans.js';
 import { parseQuick } from '../src/lib/quickadd.js';
 import { matchProject, matchTag, projectsOf, todoTags } from '../src/lib/todoTags.js';
-import type { Expense, Goal, GoalArea, GoalKind, HabitDay, LearnStep, Loan, Place, Plan, PlanKind, Todo, Weight, Win } from '../src/lib/types.js';
+import { COLOURS, daysSince, KINDS as GARMENT_KINDS, kindOf as garmentKind, OCCASIONS, WARMTH, wearsInMonth, withWear } from '../src/lib/wardrobe.js';
+import type { Expense, Garment, GarmentKind, Occasion, Goal, GoalArea, GoalKind, HabitDay, LearnStep, Loan, Place, Plan, PlanKind, Todo, Weight, Win } from '../src/lib/types.js';
 import { addDaysKey, localDateKey } from './homehub.js';
 import { readCollection, settings, write } from './store.js';
 
@@ -177,6 +178,47 @@ function newPlace(args: Record<string, unknown>, n = 0): Place {
     ...(list === 'world' ? { region, ...(args.flag ? { flag: String(args.flag).trim().slice(0, 8) } : {}) } : {}),
   };
 }
+
+/** Checks the garment fields given, for add_garments and update_garment. */
+function garmentFields(args: Record<string, unknown>): Partial<Garment> {
+  const out: Partial<Garment> = {};
+  if (args.name !== undefined) {
+    out.name = String(args.name).trim();
+    if (!out.name || out.name.length > 80) throw new ToolError('The name must be 1 to 80 characters.');
+  }
+  const of = `"${out.name ?? 'item'}": `;
+  if (args.kind !== undefined) {
+    if (!GARMENT_KINDS.some((k) => k.id === args.kind)) throw new ToolError(`${of}kind must be one of: ${GARMENT_KINDS.map((k) => k.id).join(', ')}.`);
+    out.kind = args.kind as GarmentKind;
+  }
+  if (args.colour !== undefined) {
+    if (!COLOURS.some((c) => c.id === args.colour)) throw new ToolError(`${of}colour must be one of: ${COLOURS.map((c) => c.id).join(', ')}.`);
+    out.colour = String(args.colour);
+  }
+  if (args.occasions !== undefined) {
+    const list = Array.isArray(args.occasions) ? args.occasions : [];
+    if (!list.length || list.some((o) => !OCCASIONS.some((x) => x.id === o))) throw new ToolError(`${of}occasions must be one or more of: ${OCCASIONS.map((o) => o.id).join(', ')}.`);
+    out.occasions = [...new Set(list)] as Occasion[];
+  }
+  if (args.warmth !== undefined) {
+    if (![1, 2, 3].includes(args.warmth as number)) throw new ToolError(`${of}warmth must be 1 (light), 2 (medium) or 3 (warm).`);
+    out.warmth = args.warmth as 1 | 2 | 3;
+  }
+  if (args.note !== undefined) out.note = String(args.note).trim().slice(0, 300) || undefined;
+  if (args.wear_more !== undefined) out.wearMore = args.wear_more === true;
+  if (args.fav !== undefined) out.fav = args.fav === true;
+  if (args.wash !== undefined) out.wash = args.wash === true;
+  return out;
+}
+const GARMENT_PROPS = {
+  name: { type: 'string', description: 'Short and recognisable, e.g. "Black wool blazer".' },
+  kind: { type: 'string', enum: GARMENT_KINDS.map((k) => k.id), description: 'layer: cardigans, jumpers worn over things, blazers, light jackets. dress: also jumpsuits.' },
+  colour: { type: 'string', enum: COLOURS.map((c) => c.id), description: 'The main colour.' },
+  occasions: { type: 'array', items: { type: 'string', enum: OCCASIONS.map((o) => o.id) }, description: 'All it suits. smart = dressed up.' },
+  warmth: { type: 'integer', enum: [1, 2, 3], description: '1 light, 2 medium, 3 warm.' },
+  note: { type: 'string', description: 'Optional: fabric, brand, pattern, fit.' },
+  wear_more: { type: 'boolean', description: 'The user wants to wear it more often.' },
+};
 
 const writeHints = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
 
@@ -449,6 +491,34 @@ export async function listTools() {
         },
         required: ['id'],
       },
+      annotations: { ...writeHints, idempotentHint: true },
+    },
+    {
+      name: 'list_garments',
+      title: 'List the wardrobe',
+      description: 'The Wardrobe page: every item of clothing with its id, colour, occasions, warmth, wears and last wear. Call it before adding, updating or logging, or to suggest an outfit.',
+      inputSchema: { type: 'object', properties: { kind: { type: 'string', enum: GARMENT_KINDS.map((k) => k.id), description: 'Only this kind.' } } },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    {
+      name: 'add_garments',
+      title: 'Add clothes',
+      description: 'Add items of clothing to the wardrobe (up to 40 at once), e.g. the ones seen in photos the user shares. One entry per item, even if it is in several photos. Names already there are skipped. Photos can\'t be sent here: the user adds them on the page.',
+      inputSchema: { type: 'object', properties: { garments: { type: 'array', maxItems: 40, items: { type: 'object', properties: GARMENT_PROPS, required: ['name', 'kind', 'colour', 'occasions', 'warmth'] } } }, required: ['garments'] },
+      annotations: writeHints,
+    },
+    {
+      name: 'update_garment',
+      title: 'Update an item of clothing',
+      description: 'Change an item\'s details, star it, mark it to wear more, or put it in (or take it out of) the wash. Get its id from list_garments. Only the fields given change.',
+      inputSchema: { type: 'object', properties: { id: { type: 'string' }, ...GARMENT_PROPS, fav: { type: 'boolean' }, wash: { type: 'boolean', description: 'true = in the wash, so it isn\'t suggested.' } }, required: ['id'] },
+      annotations: { ...writeHints, idempotentHint: true },
+    },
+    {
+      name: 'log_wear',
+      title: 'Log what was worn',
+      description: 'Log the items worn on a day (an outfit). Ids from list_garments.',
+      inputSchema: { type: 'object', properties: { ids: { type: 'array', items: { type: 'string' }, maxItems: 15 }, date: { type: 'string', description: 'YYYY-MM-DD, "today" or "yesterday". Defaults to today.' }, worn: { type: 'boolean', description: 'false to undo. Defaults to true.' } }, required: ['ids'] },
       annotations: { ...writeHints, idempotentHint: true },
     },
     {
@@ -899,6 +969,54 @@ export async function callTool(name: string, args: Record<string, unknown>): Pro
       }
       await write([{ col: 'places', id, value: next }]);
       return `Updated "${p.title}"${next.done ? ': done ✓' : ''}.`;
+    }
+    case 'list_garments': {
+      const all = Object.values(await readCollection<Garment>('garments')).filter((g) => !args.kind || g.kind === args.kind);
+      if (!all.length) return 'No clothes there yet.';
+      const t = today(), lines: string[] = [`Today is ${label(t)}. ${all.length} item${all.length === 1 ? '' : 's'}:`];
+      for (const k of GARMENT_KINDS) {
+        const items = all.filter((g) => g.kind === k.id).sort((a, b) => a.name.localeCompare(b.name));
+        if (items.length) lines.push(`${k.label}:`, ...items.map((g) => {
+          const d = daysSince(g, t);
+          return `- ${g.fav ? '★ ' : ''}${g.name} (${g.colour}, ${WARMTH[g.warmth].toLowerCase()}, ${g.occasions.join('/')}) · worn ${g.wears.length}×${d === null ? '' : `, last ${d <= 0 ? 'today' : `${d} day${d === 1 ? '' : 's'} ago`}`}${g.wearMore ? ` · wear more (${wearsInMonth(g, t)} this month)` : ''}${g.wash ? ' · in the wash' : ''}${g.photoAt ? '' : ' · no photo'}${g.note ? `: ${g.note}` : ''} · id ${g.id}`;
+        }));
+      }
+      return lines.join('\n');
+    }
+    case 'add_garments': {
+      const items = Array.isArray(args.garments) ? (args.garments as Record<string, unknown>[]) : [];
+      if (!items.length || items.length > 40) throw new ToolError('garments must be a list of 1 to 40 items.');
+      const seen = new Set(Object.values(await readCollection<Garment>('garments')).map((g) => g.name.trim().toLowerCase()));
+      const added: Garment[] = [], skipped: string[] = [];
+      items.forEach((item, i) => {
+        const f = garmentFields(item ?? {});
+        if (!f.name || !f.kind || !f.colour || !f.occasions || !f.warmth) throw new ToolError(`Item ${i + 1}${f.name ? ` ("${f.name}")` : ''} needs a name, kind, colour, occasions and warmth.`);
+        if (seen.has(f.name.toLowerCase())) { skipped.push(f.name); return; }
+        seen.add(f.name.toLowerCase());
+        added.push({ ...(f as Garment), id: `${uid()}${i}`, wears: [], createdAt: Date.now() - i });
+      });
+      if (added.length) await write(added.map((g) => ({ col: 'garments' as const, id: g.id, value: g })));
+      return [added.length ? `Added ${added.length}: ${added.map((g) => `${g.name} (id ${g.id})`).join('; ')}.` : 'Nothing new to add.', skipped.length ? `Already there: ${skipped.join(', ')}.` : ''].filter(Boolean).join(' ');
+    }
+    case 'update_garment': {
+      const id = String(args.id ?? '').trim();
+      const g = (await readCollection<Garment>('garments'))[id];
+      if (!g) throw new ToolError(`No item with id "${id}". Call list_garments to see the ids.`);
+      const next: Garment = { ...g, ...garmentFields(args) };
+      await write([{ col: 'garments', id, value: next }]);
+      return `Updated "${next.name}" (${garmentKind(next.kind).label.toLowerCase()})${next.wash ? ', in the wash' : ''}${next.wearMore ? ', to wear more' : ''}.`;
+    }
+    case 'log_wear': {
+      const ids = Array.isArray(args.ids) ? [...new Set(args.ids.map(String))] : [];
+      if (!ids.length || ids.length > 15) throw new ToolError('ids must be a list of 1 to 15 items.');
+      const day = dayKey(args.date, 'date') ?? today();
+      if (day > today()) throw new ToolError('The date is in the future.');
+      const all = await readCollection<Garment>('garments');
+      const missing = ids.filter((id) => !all[id]);
+      if (missing.length) throw new ToolError(`No item with id ${missing.join(', ')}. Call list_garments to see the ids.`);
+      const worn = args.worn !== false;
+      await write(ids.map((id) => ({ col: 'garments' as const, id, value: withWear(all[id], day, worn) })));
+      return `${worn ? 'Logged' : 'Removed'} for ${rel(day)}: ${ids.map((id) => all[id].name).join(', ')}.`;
     }
     case 'list_plans': {
       const plans = Object.values(await readCollection<Plan>('plans'));

@@ -14,6 +14,8 @@ const INSTRUCTIONS =
   'And their loans (Money page, Loans tab): list_loans, update_loan. When they share a screenshot of a loan or student loan balance, log it with update_loan. ' +
   'And their FDE learning path: list_fde_path, update_fde_step when they finish a step. ' +
   'And their Planner (week and 2027 year views): list_plans, add_plan (plain words like "dentist tue 4pm" work), update_plan. ' +
+  'And their Wardrobe page: list_garments, add_garments, update_garment, log_wear. When they share photos of clothes, identify each item, ' +
+  'check list_garments for ones already there, show them the list, and add them with add_garments. When they say what they wore, use log_wear. ' +
   'Dates are UK dates; list_todos and list_goals give today\'s date.';
 
 type Msg = { jsonrpc?: string; id?: string | number | null; method?: string; params?: any };
