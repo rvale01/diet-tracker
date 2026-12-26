@@ -1,7 +1,7 @@
 // The Planner (/plan): one list of plans shown as a week (Week view), the whole of 2027 (Year view), and on the
 // Calendar and Today. A plan happens once (maybe over several days), every week on some weekdays, or every year.
 // Shared with the Claude connector, so it is plain date arithmetic on YYYY-MM-DD keys.
-import type { Plan, PlanKind } from './types';
+import type { Plan, PlanKind } from './types.js';
 
 export const KINDS: { id: PlanKind; label: string; icon: string }[] = [
   { id: 'task', label: 'Task', icon: '☑️' },

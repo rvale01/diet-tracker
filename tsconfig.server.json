@@ -1,0 +1,15 @@
+{
+  // The serverless functions run as plain Node ES modules on Vercel, where a relative import must name its file
+  // ("./loans.js", not "./loans"). Vite and Vitest forgive a missing extension, so this check (part of the build)
+  // catches it before it reaches production, for api/ and everything it imports from server/ and src/lib/.
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "strict": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "noEmit": true
+  },
+  "include": ["api/**/*.ts"]
+}

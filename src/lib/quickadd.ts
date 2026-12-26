@@ -2,8 +2,8 @@
 //   "dentist tue 4pm" · "gym every mon wed 7am" · "Mum's birthday 28 dec" · "Lisbon trip 3-10 may"
 //   "send the invoice tomorrow" · "FDE Q1 from 1 jan to 31 mar" · "launch the app deadline 15 jun"
 // English words only; anything it can't place becomes a task for the day you're looking at.
-import { plusDays, weekdayOf } from './plans';
-import type { Plan, PlanKind } from './types';
+import { plusDays, weekdayOf } from './plans.js';
+import type { Plan, PlanKind } from './types.js';
 
 const DAYS: Record<string, number> = {
   mon: 0, monday: 0, tue: 1, tues: 1, tuesday: 1, wed: 2, weds: 2, wednesday: 2, thu: 3, thur: 3, thurs: 3, thursday: 3,

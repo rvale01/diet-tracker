@@ -1,7 +1,7 @@
 // To-do tags (Work, Personal…) and projects inside them (e.g. Work → Kookash).
 // The tag list lives in settings and is edited from the To-dos page; DEFAULT_TODO_TAGS is used until then.
 // Projects are free text: the list is whatever the to-dos already use. Shared with the Claude connector (server/connector.ts).
-import type { Settings, Todo } from './types';
+import type { Settings, Todo } from './types.js';
 
 export const DEFAULT_TODO_TAGS = ['💼 Work', '🙋 Personal', '🏠 Home'];
 
