@@ -94,18 +94,8 @@ function QuickAdd({ base, onAdd, autoFocus }: { base: string; onAdd: (d: Draft) 
 /** A strip across the week: a trip, a project or a calendar event over several days. */
 interface Strip { key: string; title: string; color: string; a: number; b: number; plan?: Plan; lane?: number }
 
-/** The week's palettes: the swatch colour, and its name for the class on the sheet. */
-const PALETTES = [
-  { id: 'sage', label: 'Sage', swatch: '#7fa58a' },
-  { id: 'sand', label: 'Sand', swatch: '#c98a5e' },
-  { id: 'sky', label: 'Sky', swatch: '#6f97c4' },
-  { id: 'ink', label: 'Dark', swatch: '#1c2638' },
-] as const;
-
 function WeekView({ say }: { say: (t: string, undo?: () => void) => void }) {
   const t = todayKey();
-  const { data: stored, put } = useStore();
-  const palette = PALETTES.find((x) => x.id === stored.meta.planner?.palette)?.id ?? 'sage';
   const [start, setStart] = useState(() => mondayOf(t));
   const days = Array.from({ length: 7 }, (_, i) => addDays(start, i));
   const end = days[6];
@@ -149,7 +139,7 @@ function WeekView({ say }: { say: (t: string, undo?: () => void) => void }) {
   const thisWeek = start === mondayOf(t);
 
   return (
-    <div className={`pw ${palette}`}>
+    <div className="pw">
       <header className="pw-head">
         <div>
           <h1>Your <em>week</em></h1>
@@ -160,10 +150,6 @@ function WeekView({ say }: { say: (t: string, undo?: () => void) => void }) {
           <button className={thisWeek ? 'on' : ''} onClick={() => setStart(mondayOf(t))}>Now</button>
           <button onClick={() => setStart(addDays(start, 7))} aria-label="Next week">›</button>
           <Link to="/plan/year" className="pw-pill">Year view</Link>
-          <span className="pw-swatches" role="group" aria-label="Colour">
-            {PALETTES.map((x) => <button key={x.id} className={palette === x.id ? 'on' : ''} style={{ background: x.swatch }} title={x.label}
-              aria-label={`${x.label} colours`} aria-pressed={palette === x.id} onClick={() => put('meta', 'planner', { palette: x.id })} />)}
-          </span>
         </div>
       </header>
 

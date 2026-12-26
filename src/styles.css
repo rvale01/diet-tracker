@@ -912,29 +912,14 @@ button.chip.on { background: var(--text); border-color: var(--text); color: var(
   .pn-day.empty .pn-add-day { margin: 0; }
 }
 
-/* ── Planner week: a paper planner on the desk. Four palettes (sage by default), set in the week's header. ── */
+/* ── Planner week: a planner sheet on the desk, in the dashboard's dark colours with a teal accent. ── */
 .pw {
-  --ink: #26302a; --soft: #7c8a80; --accent: #4f7a5e; --accent-a: rgba(79,122,94,.16);
-  --sheet: radial-gradient(120% 80% at 0% 0%, #dfe9dc 0%, transparent 60%), radial-gradient(90% 70% at 100% 10%, #efe8d8 0%, transparent 55%), linear-gradient(160deg, #e6ede3, #f2f0e8 55%, #f5f3ee);
-  --card: rgba(255,255,255,.55); --day: rgba(255,255,255,.45); --day-past: rgba(255,255,255,.28); --day-today: rgba(255,255,255,.8);
-  --pill: rgba(255,255,255,.7); --input: rgba(255,255,255,.75); --btn: #26302a; --btn-ink: #fff; --done: #aab4ad;
-  display: flex; flex-direction: column; gap: 1.1rem; padding: 1.6rem 1.5rem 1.5rem; border-radius: 28px; color: var(--ink);
-  background: var(--sheet); box-shadow: 0 30px 80px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.6);
-}
-.pw.sand {
-  --ink: #33281f; --soft: #8f7d6d; --accent: #b0643a; --accent-a: rgba(176,100,58,.16); --btn: #33281f; --done: #bcaea1;
-  --sheet: radial-gradient(120% 80% at 0% 0%, #f1dfc7 0%, transparent 60%), radial-gradient(90% 70% at 100% 10%, #f3e7d3 0%, transparent 55%), linear-gradient(160deg, #efe3d2, #f6f0e6 55%, #f7f3ec);
-}
-.pw.sky {
-  --ink: #1f2a37; --soft: #73839a; --accent: #3d6b9e; --accent-a: rgba(61,107,158,.16); --btn: #1f2a37; --done: #a9b4c2;
-  --sheet: radial-gradient(120% 80% at 0% 0%, #d8e4f1 0%, transparent 60%), radial-gradient(90% 70% at 100% 10%, #e8ecf2 0%, transparent 55%), linear-gradient(160deg, #e1e9f2, #eff1f3 55%, #f4f4f2);
-}
-.pw.ink {
   --ink: #e6e9ef; --soft: #8e9aae; --accent: #5eead4; --accent-a: rgba(94,234,212,.16);
-  --sheet: radial-gradient(120% 80% at 0% 0%, rgba(45,212,191,.10) 0%, transparent 55%), linear-gradient(160deg, #141c2e, #101727 60%, #0e1422);
   --card: rgba(255,255,255,.05); --day: rgba(255,255,255,.04); --day-past: rgba(255,255,255,.02); --day-today: rgba(94,234,212,.07);
   --pill: rgba(255,255,255,.08); --input: rgba(255,255,255,.06); --btn: #5eead4; --btn-ink: #062a26; --done: #5b6577;
-  box-shadow: 0 30px 80px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.07);
+  display: flex; flex-direction: column; gap: 1.1rem; padding: 1.6rem 1.5rem 1.5rem; border-radius: 28px; color: var(--ink);
+  background: radial-gradient(120% 80% at 0% 0%, rgba(45,212,191,.10) 0%, transparent 55%), linear-gradient(160deg, #141c2e, #101727 60%, #0e1422);
+  border: 1px solid rgba(255,255,255,.07); box-shadow: 0 30px 80px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.05);
 }
 .pw h1 { margin: 0; font-family: Fraunces, Georgia, serif; font-weight: 600; font-size: clamp(2.2rem, 7vw, 3rem); letter-spacing: -0.02em; line-height: 1; color: var(--ink); }
 .pw h1 em { font-weight: 400; font-style: italic; color: var(--accent); }
@@ -944,9 +929,6 @@ button.chip.on { background: var(--text); border-color: var(--text); color: var(
 .pw-nav button, .pw-pill { min-width: 2.2rem; height: 2.2rem; padding: 0 0.85rem; display: inline-grid; place-items: center; border-radius: 999px; border: 0;
   background: var(--pill); color: var(--ink); font-weight: 600; font-size: 0.88rem; text-decoration: none; cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,.05); }
 .pw-nav button.on { opacity: 0.55; }
-.pw-swatches { display: inline-flex; align-items: center; gap: 0.3rem; height: 2.2rem; padding: 0 0.5rem; border-radius: 999px; background: var(--pill); }
-.pw-swatches button { min-width: 0; width: 1.05rem; height: 1.05rem; padding: 0; border-radius: 50%; border: 2px solid transparent; box-shadow: none; }
-.pw-swatches button.on { opacity: 1; border-color: var(--ink); }
 .pw-quick { padding: 1rem 1.1rem 0.8rem; border-radius: 22px; background: var(--card); box-shadow: 0 8px 24px rgba(0,0,0,.05); }
 .pw-quick input { height: 2.9rem; padding: 0 1.1rem; border-radius: 999px; border: 1.5px solid var(--accent-a); background: var(--input); color: var(--ink); font-size: 1rem; }
 .pw-quick input::placeholder { color: var(--soft); opacity: 0.7; }
