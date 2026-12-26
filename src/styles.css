@@ -911,3 +911,72 @@ button.chip.on { background: var(--text); border-color: var(--text); color: var(
   .pn-day.empty .pn-day-head { flex: 1; margin: 0; justify-content: flex-start; gap: 0.6rem; }
   .pn-day.empty .pn-add-day { margin: 0; }
 }
+
+/* ── Planner week: a paper planner on the desk ── */
+.pw {
+  --ink: #2b2226; --soft: #8c7b81; --rose: #b4607c; --paper: rgba(255,255,255,.55);
+  display: flex; flex-direction: column; gap: 1.1rem; padding: 1.6rem 1.5rem 1.5rem; border-radius: 28px; color: var(--ink);
+  background: radial-gradient(120% 80% at 0% 0%, #fbd9e2 0%, transparent 60%), radial-gradient(90% 70% at 100% 10%, #fde7d6 0%, transparent 55%), linear-gradient(160deg, #fbe6ea, #f8efe9 55%, #f5f0ec);
+  box-shadow: 0 30px 80px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.8);
+}
+.pw h1 { margin: 0; font-family: Fraunces, Georgia, serif; font-weight: 600; font-size: clamp(2.2rem, 7vw, 3rem); letter-spacing: -0.02em; line-height: 1; color: var(--ink); }
+.pw h1 em { font-weight: 400; font-style: italic; color: var(--rose); }
+.pw-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 0.8rem; }
+.pw-sub { margin-top: 0.35rem; color: var(--soft); font-size: 0.95rem; }
+.pw-nav { display: flex; align-items: center; gap: 0.4rem; }
+.pw-nav button, .pw-pill { min-width: 2.2rem; height: 2.2rem; padding: 0 0.85rem; display: inline-grid; place-items: center; border-radius: 999px; border: 0;
+  background: rgba(255,255,255,.65); color: var(--ink); font-weight: 600; font-size: 0.88rem; text-decoration: none; cursor: pointer; box-shadow: 0 1px 2px rgba(43,34,38,.06); }
+.pw-nav button.on { background: rgba(255,255,255,.35); color: var(--soft); }
+.pw-quick { padding: 1rem 1.1rem 0.8rem; border-radius: 22px; background: var(--paper); box-shadow: 0 1px 0 rgba(255,255,255,.8) inset, 0 8px 24px rgba(180,96,124,.08); }
+.pw-quick input { height: 2.9rem; padding: 0 1.1rem; border-radius: 999px; border: 1.5px solid rgba(180,96,124,.35); background: rgba(255,255,255,.7); color: var(--ink); font-size: 1rem; }
+.pw-quick input::placeholder { color: #b9a9ae; }
+.pw-quick input:focus { outline: none; border-color: var(--rose); box-shadow: 0 0 0 4px rgba(180,96,124,.15); }
+.pw-quick .btn.primary { height: 2.9rem; padding: 0 1.3rem; border-radius: 999px; border: 0; background: var(--ink); color: #fff; }
+.pw-quick .btn.primary:disabled { background: rgba(43,34,38,.35); }
+.pw-quick .tiny { color: var(--soft); opacity: 1; }
+.pw-strips { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0.35rem 0.6rem; }
+.pw-strip { display: flex; align-items: center; gap: 0.45rem; min-width: 0; padding: 0.35rem 0.75rem; border-radius: 999px; border: 0; text-align: left;
+  background: color-mix(in srgb, var(--c) 22%, white); color: var(--ink); font-size: 0.85rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: default; }
+button.pw-strip { cursor: pointer; }
+.pw-strip i { flex-shrink: 0; width: 7px; height: 7px; border-radius: 50%; }
+.pw-days { display: grid; gap: 0.6rem; }
+@media (min-width: 980px) { .pw-days { grid-template-columns: repeat(7, minmax(0, 1fr)); align-items: stretch; } .pw-day { min-height: 22rem; } }
+.pw-day { display: flex; flex-direction: column; gap: 0.6rem; padding: 0.9rem 0.85rem 0.7rem; border-radius: 22px; background: rgba(255,255,255,.42); transition: background .15s, box-shadow .15s; }
+.pw-day.today { background: rgba(255,255,255,.78); box-shadow: 0 0 0 1.5px rgba(180,96,124,.45), 0 10px 30px rgba(180,96,124,.12); }
+.pw-day.past { background: rgba(255,255,255,.28); }
+.pw-day.over { box-shadow: 0 0 0 2px var(--rose); background: rgba(255,255,255,.8); }
+.pw-day-head { display: flex; align-items: baseline; justify-content: space-between; }
+.pw-day-head span { color: var(--soft); font-size: 0.9rem; }
+.pw-day-head b { font-family: Fraunces, Georgia, serif; font-weight: 400; font-size: 1.6rem; color: var(--ink); }
+.pw-day.today .pw-day-head b, .pw-day.today .pw-day-head span { color: var(--rose); }
+.pw-items { display: flex; flex-direction: column; gap: 0.75rem; }
+.pw-item { display: flex; align-items: flex-start; gap: 0.5rem; }
+.pw-item[draggable="true"] { cursor: grab; }
+.pw-dot { flex-shrink: 0; width: 14px; height: 14px; margin-top: 0.2rem; display: grid; place-items: center; padding: 0; border-radius: 50%;
+  border: 1.5px solid var(--c); background: transparent; color: #fff; font-size: 9px; font-weight: 900; cursor: pointer; }
+.pw-item.done .pw-dot { background: var(--c); }
+.pw-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.05rem; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; cursor: pointer; }
+.pw-when { display: flex; align-items: center; gap: 0.35rem; color: var(--soft); font-size: 0.78rem; }
+.pw-when i { width: 6px; height: 6px; border-radius: 50%; }
+.pw-what { font-size: 0.98rem; line-height: 1.3; overflow-wrap: anywhere; }
+.pw-item.done .pw-what, .pw-item.done .pw-when { text-decoration: line-through; color: #b3a5aa; }
+.pw-item.other { padding-left: 0; opacity: 0.8; }
+.pw-item.other { flex-direction: column; gap: 0.05rem; }
+.pw-add { align-self: flex-start; margin-top: auto; padding: 0.2rem 0.1rem; border: 0; background: none; color: var(--soft); font-size: 0.82rem; cursor: pointer; opacity: 0.7; }
+.pw-add:hover { color: var(--rose); opacity: 1; }
+@media (min-width: 980px) { .pw-add { opacity: 0; } .pw-day:hover .pw-add, .pw-add:focus-visible { opacity: 1; } }
+@media (max-width: 979px) {
+  .pw { padding: 1.2rem 0.9rem 1rem; border-radius: 24px; }
+  .pw-strips { grid-template-columns: 1fr; }
+  .pw-strip { grid-column: 1 / -1 !important; grid-row: auto !important; }
+  .pw-day.empty { flex-direction: row; align-items: center; padding: 0.55rem 0.85rem; }
+  .pw-day.empty .pw-day-head { flex: 1; justify-content: flex-start; gap: 0.6rem; }
+  .pw-day.empty .pw-items:empty { display: none; }
+  .pw-day.empty .pw-add { margin: 0; }
+}
+.pw-strip-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.pw-range { display: none; margin-left: auto; color: var(--soft); font-weight: 500; font-size: 0.78rem; }
+@media (max-width: 979px) { .pw-range { display: inline; } }
+.pw-when { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.pw-item .pw-body { overflow: hidden; }
+@media (max-width: 979px) { .pw-day { padding: 0.8rem 0.9rem 0.6rem; gap: 0.45rem; } .pw-items { gap: 0.6rem; } }
