@@ -116,13 +116,14 @@ function WeekView({ say }: { say: (t: string, undo?: () => void) => void }) {
   const strips = useMemo(() => {
     const out = new Map<string, Strip>();
     const col = (d: string) => days.indexOf(d);
-    for (const o of occ) if (o.span) {
+    for (const o of occ) if (o.span && col(o.date) >= 0) {
       const s0 = out.get(o.plan.id), i = col(o.date);
-      if (s0) s0.b = Math.max(s0.b, i); else out.set(o.plan.id, { key: o.plan.id, title: `${kindOf(o.plan.kind).icon} ${o.plan.title}`, color: tagColor(o.plan.tag, o.plan.kind), a: i, b: i, plan: o.plan });
+      if (s0) { s0.a = Math.min(s0.a, i); s0.b = Math.max(s0.b, i); } else out.set(o.plan.id, { key: o.plan.id, title: `${kindOf(o.plan.kind).icon} ${o.plan.title}`, color: tagColor(o.plan.tag, o.plan.kind), a: i, b: i, plan: o.plan });
     }
-    for (const it of items) if (it.kind !== 'plan' && it.span) {
+    // A calendar event's days can reach outside the week (it began before Monday or ends after Sunday): keep this week's.
+    for (const it of items) if (it.kind !== 'plan' && it.span && col(it.day) >= 0) {
       const id = it.key.split('|')[0], s0 = out.get(id), i = col(it.day);
-      if (s0) s0.b = Math.max(s0.b, i); else out.set(id, { key: id, title: it.title, color: it.color, a: i, b: i });
+      if (s0) { s0.a = Math.min(s0.a, i); s0.b = Math.max(s0.b, i); } else out.set(id, { key: id, title: it.title, color: it.color, a: i, b: i });
     }
     const lanes: number[] = [];
     return [...out.values()].sort((x, y) => x.a - y.a || y.b - y.a - (x.b - x.a)).map((st) => {
@@ -158,7 +159,7 @@ function WeekView({ say }: { say: (t: string, undo?: () => void) => void }) {
       {strips.length > 0 && (
         <div className="pw-strips" style={{ gridTemplateRows: `repeat(${Math.max(...strips.map((x) => x.lane!)) + 1}, auto)` }}>
           {strips.map((st) => {
-            const inner = <><i style={{ background: st.color }} /><span className="pw-strip-t">{st.title}</span><span className="pw-range">{st.a === st.b ? WEEKDAYS[st.a] : `${WEEKDAYS[st.a]} – ${WEEKDAYS[st.b]}`}</span></>;
+            const inner = <><i style={{ background: st.color }} /><span className="pw-strip-t">{st.title}</span><span className="pw-range">{st.a === 0 && st.b === 6 ? 'All week' : st.a === st.b ? WEEKDAYS[st.a] : `${WEEKDAYS[st.a]} – ${WEEKDAYS[st.b]}`}</span></>;
             const style = { gridColumn: `${st.a + 1} / ${st.b + 2}`, gridRow: st.lane! + 1, ['--c' as string]: st.color };
             return st.plan
               ? <button key={st.key} className="pw-strip" style={style} onClick={() => setEditing({ plan: st.plan!, date: st.plan!.date })}>{inner}</button>
