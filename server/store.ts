@@ -2,8 +2,10 @@
 // phone and the kitchen board never overwrite each other's changes.
 import { getKv } from './kv.js';
 
-export const COLLECTIONS = ['settings', 'meta', 'dietDays', 'sessions', 'weights', 'bills', 'billPayments', 'todos', 'expenses', 'goalAreas', 'goals', 'wins', 'habitDays', 'places', 'loans', 'learn', 'reminders', 'plans'] as const;
+export const COLLECTIONS = ['settings', 'meta', 'dietDays', 'sessions', 'weights', 'bills', 'billPayments', 'todos', 'expenses', 'goalAreas', 'goals', 'wins', 'habitDays', 'places', 'garments', 'garmentPhotos', 'loans', 'learn', 'reminders', 'plans'] as const;
 export type Collection = (typeof COLLECTIONS)[number];
+/** Too big to send with everything else: the Wardrobe page asks for the photos it needs (op 'photos'). */
+const APART: readonly Collection[] = ['garmentPhotos'];
 const VERSION = 'pd:version';
 
 export const isCollection = (c: unknown): c is Collection => COLLECTIONS.includes(c as Collection);
@@ -14,9 +16,10 @@ export async function version(): Promise<number> {
 
 export async function readAll() {
   const kv = getKv();
-  const hashes = await Promise.all(COLLECTIONS.map((c) => kv.hgetall(`pd:${c}`)));
+  const cols = COLLECTIONS.filter((c) => !APART.includes(c));
+  const hashes = await Promise.all(cols.map((c) => kv.hgetall(`pd:${c}`)));
   const data: Record<string, Record<string, unknown>> = {};
-  COLLECTIONS.forEach((c, i) => {
+  cols.forEach((c, i) => {
     data[c] = {};
     for (const [id, json] of Object.entries(hashes[i])) {
       try { data[c][id] = JSON.parse(json); } catch { /* skip a broken row */ }
@@ -30,6 +33,15 @@ export async function readCollection<T = any>(col: Collection): Promise<Record<s
   for (const [id, json] of Object.entries(await getKv().hgetall(`pd:${col}`))) {
     try { out[id] = JSON.parse(json); } catch { /* skip a broken row */ }
   }
+  return out;
+}
+
+/** Some items of a collection, by id. */
+export async function readSome<T = any>(col: Collection, ids: string[]): Promise<Record<string, T>> {
+  const out: Record<string, T> = {};
+  if (!ids.length) return out;
+  const found = await getKv().hmget(`pd:${col}`, ids);
+  ids.forEach((id, i) => { try { if (found[i]) out[id] = JSON.parse(found[i]!); } catch { /* skip a broken row */ } });
   return out;
 }
 

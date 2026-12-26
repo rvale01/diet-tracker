@@ -3,6 +3,7 @@ declare const process: { env: Record<string, string | undefined> };
 
 export interface Kv {
   hgetall(key: string): Promise<Record<string, string>>;
+  hmget(key: string, fields: string[]): Promise<(string | null)[]>;
   hset(key: string, values: Record<string, string>): Promise<void>;
   hdel(key: string, fields: string[]): Promise<void>;
   incr(key: string): Promise<number>;
@@ -26,6 +27,7 @@ function upstash(url: string, token: string): Kv {
       for (let i = 0; i < flat.length; i += 2) out[flat[i]] = flat[i + 1];
       return out;
     },
+    hmget: (key, fields) => cmd('HMGET', key, ...fields),
     async hset(key, values) {
       const args = Object.entries(values).flat();
       if (args.length) await cmd('HSET', key, ...args);
@@ -49,6 +51,7 @@ function memory(): Kv {
   };
   return {
     hgetall: async (key) => Object.fromEntries(hash(key)),
+    hmget: async (key, fields) => fields.map((f) => hash(key).get(f) ?? null),
     hset: async (key, values) => { for (const [k, v] of Object.entries(values)) hash(key).set(k, v); },
     hdel: async (key, fields) => { fields.forEach((f) => hash(key).delete(f)); },
     incr: async (key) => { const n = Number(db.get(key) ?? 0) + 1; db.set(key, String(n)); return n; },

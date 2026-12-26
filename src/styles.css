@@ -980,3 +980,41 @@ button.pw-strip { cursor: pointer; }
   .pw-day.empty .pw-items:empty { display: none; }
   .pw-day.empty .pw-add { margin: 0; }
 }
+
+/* ── Wardrobe (shares the Places chips and filters) ── */
+.wd-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; }
+.wd-head h1 { font-size: clamp(2.2rem, 8vw, 3.4rem); font-weight: 900; line-height: 1; letter-spacing: -0.04em; margin-bottom: 0.35rem; }
+.wd-head .btn { flex: none; }
+.wd h2 { font-size: 1.35rem; font-weight: 900; letter-spacing: -0.02em; }
+.wd-empty { display: flex; flex-direction: column; align-items: center; gap: 0.6rem; text-align: center; padding: 2.5rem 1.2rem; }
+.wd-empty-ico { font-size: 3.4rem; } .wd-empty p { max-width: 40ch; line-height: 1.5; }
+.wd-today { display: flex; flex-direction: column; gap: 0.75rem; }
+.wd-today .pl-chips { flex: none; }
+.wd-worn { padding: 0.6rem 0.85rem; border-radius: 0.8rem; background: rgba(74,222,128,.12); color: #bbf7d0; font-size: 0.88rem; font-weight: 600; }
+.wd-outfits { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 0.8rem; }
+.wd-outfit { display: flex; flex-direction: column; gap: 0.8rem; margin: 0; }
+.wd-outfit h3 { font-size: 1.15rem; font-weight: 800; }
+.wd-pieces { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.6rem; flex: 1; align-content: start; }
+.wd-pieces button { display: flex; flex-direction: column; gap: 0.3rem; min-width: 0; font-size: 0.74rem; line-height: 1.3; color: var(--muted); text-align: left; }
+.wd-pic { display: flex; align-items: center; justify-content: center; position: relative; width: 100%; padding-top: 120%; border-radius: 0.8rem; overflow: hidden; border: 1px solid rgba(255,255,255,.12); }
+.wd-pic img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; }
+.wd-pic .wd-ico { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 0.35rem 0.5rem; border-radius: 0.7rem; background: rgba(255,255,255,.75); font-size: 1.6rem; line-height: 1; }
+.wd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 0.9rem 0.7rem; }
+@media (min-width: 900px) { .wd-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); } }
+.wd-item { display: flex; flex-direction: column; align-items: flex-start; gap: 0.2rem; min-width: 0; text-align: left; }
+.wd-item.wash .wd-pic { opacity: .45; }
+.wd-name { margin-top: 0.2rem; font-size: 0.86rem; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.wd-more { padding: 0.15rem 0.5rem; border-radius: 999px; background: rgba(250,204,21,.15); color: #fde68a; font-size: 0.7rem; font-weight: 700; }
+.wd-open { width: 170px; margin: 0 auto; }
+.wd-stats { display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; }
+.wd-stats b { display: block; font-size: 1.5rem; font-weight: 900; } .wd-stats span { font-size: 0.75rem; color: var(--muted); }
+.wd-toggles { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+.wd-toggles .btn.on { border-color: var(--teal); color: var(--teal); }
+.wd-upload { position: relative; display: flex; align-items: center; gap: 0.9rem; padding: 0.7rem; border: 1.5px dashed var(--border); border-radius: 0.9rem; font-weight: 700; cursor: pointer; }
+.wd-upload img { width: 72px; height: 86px; object-fit: cover; border-radius: 0.6rem; } .wd-upload .wd-ico { font-size: 1.8rem; }
+.wd-upload input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.wd-upload:focus-within { border-color: var(--teal); }
+.wd-colours { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.wd-colours button { width: 2.2rem; height: 2.2rem; border-radius: 50%; border: 2px solid rgba(255,255,255,.2); }
+.wd-colours button.on { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--teal); }
+.wd-occ { flex: none; flex-wrap: wrap; }

@@ -2,10 +2,11 @@
 //   { op: 'all' }                  -> { version, data }
 //   { op: 'version' }              -> { version }
 //   { op: 'write', writes: [...] } -> { version }
+//   { op: 'photos', ids: [...] }   -> { photos }  (wardrobe photos, up to 40 at a time)
 //   { op: 'connector' }            -> { key }  (for the Claude connector link, see api/mcp.ts)
 //   { op: 'wallet' }               -> { key }  (for the Wallet shortcut link, see api/wallet.ts)
 import { connectorKey, unauthorized, verify, walletKey } from '../server/auth.js';
-import { isCollection, readAll, version, write, type Write } from '../server/store.js';
+import { isCollection, readAll, readSome, version, write, type Write } from '../server/store.js';
 
 export async function POST(req: Request): Promise<Response> {
   if (!(await verify(req))) return unauthorized();
@@ -14,6 +15,10 @@ export async function POST(req: Request): Promise<Response> {
     const headers = { 'cache-control': 'no-store' };
     if (body.op === 'all') return Response.json(await readAll(), { headers });
     if (body.op === 'version') return Response.json({ version: await version() }, { headers });
+    if (body.op === 'photos') {
+      const ids = (Array.isArray(body.ids) ? body.ids : []).filter((x: unknown) => typeof x === 'string' && x).slice(0, 40);
+      return Response.json({ photos: await readSome<string>('garmentPhotos', ids) }, { headers });
+    }
     if (body.op === 'connector') return Response.json({ key: await connectorKey() }, { headers });
     if (body.op === 'wallet') return Response.json({ key: await walletKey() }, { headers });
     if (body.op === 'write') {
