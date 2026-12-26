@@ -54,7 +54,7 @@ export default function WardrobePage() {
     putMany(items.map((g) => ({ col: 'garments' as const, id: g.id, value: withWear(g, day, on) })));
     if (on) setFx(Date.now());
   };
-  /** Adds a file's items. One with a name already here only gets the photo, if it has none. */
+  /** Adds a file's items. One with a name already here only gets the photo: if it has none, or if the file says to replace them. */
   const importFile = async (file?: File) => {
     if (!file) return;
     setImporting('Importing…');
@@ -64,9 +64,10 @@ export default function WardrobePage() {
       const photos: { id: string; photoAt: number; photo: string }[] = [];
       const byName = new Map(all.map((g) => [g.name.trim().toLowerCase(), g]));
       let added = 0, pictures = 0;
-      parseImport(await readText(file)).forEach(({ garment, photo: p }, i) => {
+      const { items, replacePhotos } = parseImport(await readText(file));
+      items.forEach(({ garment, photo: p }, i) => {
         const key = garment.name.toLowerCase(), old = byName.get(key);
-        if (old && (old.photoAt || !p)) return;
+        if (old && (!p || (old.photoAt && !replacePhotos))) return;
         const g: Garment = { ...(old ?? { ...garment, id: `${uid()}${i}`, wears: [], createdAt: at - i }), ...(p ? { photoAt: at } : {}) };
         byName.set(key, g);
         writes.push({ col: 'garments', id: g.id, value: g });
@@ -75,7 +76,7 @@ export default function WardrobePage() {
       });
       await savePhotos(photos);
       putMany(writes);
-      setImporting(writes.length ? `Added ${added} item${added === 1 ? '' : 's'}${pictures ? ` and ${pictures} photo${pictures === 1 ? '' : 's'}` : ''} ✓` : 'Everything in that file was already here.');
+      setImporting(writes.length ? `${[added && `Added ${added} item${added === 1 ? '' : 's'}`, pictures && `Updated ${pictures} photo${pictures === 1 ? '' : 's'}`].filter(Boolean).join('. ')} ✓` : 'Everything in that file was already here.');
     } catch (e) { setImporting(e instanceof Error ? `⚠️ ${e.message}` : '⚠️ That file could not be imported.'); }
   };
   const shown = all.filter((g) => (kind === 'all' || g.kind === kind)
