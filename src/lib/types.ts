@@ -154,7 +154,7 @@ export interface Loan {
 
 export interface Data {
   settings: { main?: Settings };
-  meta: { timer?: Timer; migratedDiet?: { at: number }; billsSeeded?: { at: number }; placesSeeded?: { at: number; v?: number }; reminders?: { at: number; count: number }; yearGoal?: { id: string | null } } & Record<string, unknown>;
+  meta: { timer?: Timer; migratedDiet?: { at: number }; billsSeeded?: { at: number }; placesSeeded?: { at: number; v?: number }; reminders?: { at: number; count: number }; yearGoal?: { id: string | null }; planner?: { palette?: string } } & Record<string, unknown>;
   dietDays: Record<string, DietDay>;
   sessions: Record<string, Session>;
   weights: Record<string, Weight>;
