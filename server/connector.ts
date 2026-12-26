@@ -11,8 +11,10 @@ import {
 } from '../src/lib/loans.js';
 import { ALL_STEPS, findStep, goalForStage, STAGES, stageDone, stageNow } from '../src/lib/fde.js';
 import { categoriesOf, categoryOf, REGIONS, safeLink } from '../src/lib/places.js';
+import { KINDS as PLAN_KINDS, kindOf, movedTo, planDays, repeatText, TAGS, withDone } from '../src/lib/plans.js';
+import { parseQuick } from '../src/lib/quickadd.js';
 import { matchProject, matchTag, projectsOf, todoTags } from '../src/lib/todoTags.js';
-import type { Expense, Goal, GoalArea, GoalKind, HabitDay, LearnStep, Loan, Place, Todo, Weight, Win } from '../src/lib/types.js';
+import type { Expense, Goal, GoalArea, GoalKind, HabitDay, LearnStep, Loan, Place, Plan, PlanKind, Todo, Weight, Win } from '../src/lib/types.js';
 import { addDaysKey, localDateKey } from './homehub.js';
 import { readCollection, settings, write } from './store.js';
 
@@ -506,7 +508,66 @@ export async function listTools() {
       },
       annotations: { ...writeHints, idempotentHint: true },
     },
+    {
+      name: 'list_plans',
+      title: 'List planner plans',
+      description: 'The Planner: plans (tasks, events, projects, milestones, trips, birthdays, weekly and yearly ones) day by day between two dates, with ids and what is done. Defaults to this week.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          from: { type: 'string', description: 'First day, YYYY-MM-DD (default: this Monday).' },
+          to: { type: 'string', description: 'Last day, YYYY-MM-DD (default: 6 days after from; at most 400 days).' },
+        },
+      },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    {
+      name: 'add_plan',
+      title: 'Add to the planner',
+      description: 'Add a plan to the Planner (week and year views). Easiest: text the way the user said it, e.g. "dentist tue 4pm", "gym every mon wed 7am", "Mum\'s birthday 28 dec", "Lisbon trip 3-10 may". Any field given overrides what the text says.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          text: { type: 'string', description: 'The plan in plain words, with its day, time or repeat.' },
+          title: { type: 'string' },
+          kind: { type: 'string', enum: PLAN_KINDS.map((k) => k.id) },
+          date: { type: 'string', description: 'First day, YYYY-MM-DD.' },
+          end: { type: 'string', description: 'Last day for a plan over several days, YYYY-MM-DD.' },
+          time: { type: 'string', description: 'HH:MM.' },
+          repeat: { type: 'string', enum: ['weekly', 'yearly'] },
+          weekdays: { type: 'array', items: { type: 'integer', minimum: 0, maximum: 6 }, description: 'Weekly: 0 = Monday … 6 = Sunday.' },
+          tag: { type: 'string', enum: TAGS.map((t) => t.id) },
+          goal_id: { type: 'string', description: 'A 2027 goal (from list_goals) this is work towards.' },
+        },
+      },
+      annotations: writeHints,
+    },
+    {
+      name: 'update_plan',
+      title: 'Change a plan',
+      description: 'Tick a plan off (or a weekly plan for one day), move a one-off plan to another day, change its time or title, or delete it. Ids from list_plans.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          done: { type: 'boolean', description: 'true to tick, false to un-tick.' },
+          on: { type: 'string', description: 'For done on a repeating plan: which day, YYYY-MM-DD (default today).' },
+          move_to: { type: 'string', description: 'A one-off plan\'s new first day, YYYY-MM-DD.' },
+          time: { type: 'string', description: 'New time HH:MM, or empty for none.' },
+          title: { type: 'string' },
+          delete: { type: 'boolean', description: 'true to delete the plan (only when the user asks).' },
+        },
+        required: ['id'],
+      },
+      annotations: { ...writeHints, destructiveHint: true },
+    },
   ];
+}
+
+/** One plan on one day, for list_plans and add_plan. */
+function planLine(p: Plan, date?: string, done?: boolean): string {
+  const when = p.repeat ? `${repeatText(p)}${p.repeat === 'yearly' ? ` (${label(p.date)})` : ''}` : p.end && p.end > p.date ? `${label(p.date)} – ${label(p.end)}` : label(date ?? p.date);
+  return `${done ? '[x] ' : ''}${p.time ? `${p.time} ` : ''}${p.title} · ${kindOf(p.kind).label}${p.tag ? `, ${p.tag}` : ''} · ${when} · id ${p.id}`;
 }
 
 /** One loan, for list_loans and update_loan. */
@@ -838,6 +899,65 @@ export async function callTool(name: string, args: Record<string, unknown>): Pro
       }
       await write([{ col: 'places', id, value: next }]);
       return `Updated "${p.title}"${next.done ? ': done ✓' : ''}.`;
+    }
+    case 'list_plans': {
+      const plans = Object.values(await readCollection<Plan>('plans'));
+      const t = today();
+      const from = dayKey(args.from, 'from') ?? mondayOf(t);
+      const to = dayKey(args.to, 'to') ?? addDaysKey(from, 6);
+      if (to < from || Date.parse(to) - Date.parse(from) > 400 * 86_400_000) throw new ToolError('to must be on or after from, at most 400 days later.');
+      const occ = planDays(plans, from, to);
+      if (!occ.length) return `Today is ${label(t)}. Nothing planned from ${label(from)} to ${label(to)}.`;
+      const lines = [`Today is ${label(t)}. Plans from ${label(from)} to ${label(to)}:`];
+      let day = '';
+      for (const o of occ) {
+        if (o.span && o.span.n > 1 && o.date !== from) continue;
+        if (o.date !== day) { day = o.date; lines.push(`\n${label(day)}`); }
+        lines.push(`- ${planLine(o.plan, o.date, o.done)}`);
+      }
+      return lines.join('\n');
+    }
+    case 'add_plan': {
+      const text = String(args.text ?? '').trim().slice(0, 200);
+      const t = today();
+      const draft = text ? parseQuick(text, t) : null;
+      const title = String(args.title ?? draft?.title ?? '').trim().slice(0, 80);
+      if (!title) throw new ToolError('Give the plan in text (e.g. "dentist tue 4pm") or a title.');
+      const kind = String(args.kind ?? draft?.kind ?? (args.time ? 'event' : 'task')) as PlanKind;
+      if (!PLAN_KINDS.some((k) => k.id === kind)) throw new ToolError(`kind must be one of: ${PLAN_KINDS.map((k) => k.id).join(', ')}.`);
+      const date = dayKey(args.date, 'date') ?? draft?.date ?? t;
+      const end = dayKey(args.end, 'end') ?? draft?.end ?? null;
+      if (end && end < date) throw new ToolError('end must be on or after date.');
+      const time = args.time !== undefined ? String(args.time) : draft?.time ?? null;
+      if (time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new ToolError('time must be HH:MM.');
+      const repeat = (args.repeat ?? draft?.repeat ?? null) as Plan['repeat'];
+      if (repeat && repeat !== 'weekly' && repeat !== 'yearly') throw new ToolError('repeat must be weekly or yearly.');
+      const weekdays = Array.isArray(args.weekdays) ? [...new Set(args.weekdays.map(Number).filter((d) => d >= 0 && d <= 6))].sort() : draft?.weekdays;
+      const tag = args.tag !== undefined ? String(args.tag) : draft?.tag;
+      if (tag && !TAGS.some((x) => x.id === tag)) throw new ToolError(`tag must be one of: ${TAGS.map((x) => x.id).join(', ')}.`);
+      let goal: string | null = null;
+      if (args.goal_id) { goal = String(args.goal_id); if (!(await readCollection<Goal>('goals'))[goal]) throw new ToolError(`No goal with id "${goal}". Call list_goals for the ids.`); }
+      const p: Plan = { id: uid(), title, kind, date, createdAt: Date.now(), ...(end && !repeat ? { end } : {}), ...(time ? { time } : {}),
+        ...(repeat ? { repeat } : {}), ...(repeat === 'weekly' ? { weekdays: weekdays?.length ? weekdays : undefined } : {}), ...(tag ? { tag } : {}), ...(goal ? { goal } : {}) };
+      await write([{ col: 'plans', id: p.id, value: p }]);
+      return `Added to the planner: ${planLine(p)}.`;
+    }
+    case 'update_plan': {
+      const plans = await readCollection<Plan>('plans');
+      const id = String(args.id ?? '');
+      const before = plans[id];
+      if (!before) throw new ToolError(`No plan with id "${id}". Call list_plans for the ids.`);
+      if (args.delete === true) { await write([{ col: 'plans', id, value: null }]); return `Deleted "${before.title}".`; }
+      let p: Plan = { ...before };
+      if (args.title !== undefined) { const tt = String(args.title).trim().slice(0, 80); if (!tt) throw new ToolError('title can\'t be empty.'); p.title = tt; }
+      if (args.time !== undefined) { const tm = String(args.time); if (tm && !/^([01]\d|2[0-3]):[0-5]\d$/.test(tm)) throw new ToolError('time must be HH:MM.'); p.time = tm || null; }
+      if (args.move_to !== undefined) {
+        if (p.repeat) throw new ToolError(`"${p.title}" repeats; change its days in the Planner instead.`);
+        p = movedTo(p, dayKey(args.move_to, 'move_to')!);
+      }
+      if (args.done !== undefined) p = withDone(p, dayKey(args.on, 'on') ?? (p.repeat ? today() : p.date), args.done === true);
+      await write([{ col: 'plans', id, value: p }]);
+      return `Updated: ${planLine(p, undefined, !p.repeat && (p.done ?? []).includes(p.date))}.`;
     }
     case 'list_fde_path': {
       const learn = await readCollection<LearnStep>('learn');

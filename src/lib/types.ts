@@ -61,6 +61,31 @@ export interface Reminder {
   notes?: string; flagged?: boolean;
 }
 
+// ── Planner (see src/lib/plans.ts) ──
+export type PlanKind = 'task' | 'event' | 'project' | 'milestone' | 'trip' | 'birthday';
+export interface Plan {
+  id: string; title: string; kind: PlanKind;
+  /** The first day (YYYY-MM-DD). For a repeating plan, the day it starts. */
+  date: string;
+  /** The last day, for a plan over several days (inclusive). */
+  end?: string | null;
+  /** HH:MM, if it has a time. */
+  time?: string | null;
+  /** 'weekly' on `weekdays`, or 'yearly' on the same day each year (birthdays). */
+  repeat?: 'weekly' | 'yearly' | null;
+  /** For weekly plans: 0 = Monday … 6 = Sunday. */
+  weekdays?: number[];
+  /** For weekly plans: the last day it repeats (inclusive). */
+  until?: string | null;
+  tag?: string;
+  /** A 2027 goal this is work towards: its days count as goal work on the Year view. */
+  goal?: string | null;
+  note?: string;
+  /** Dates done: the plan's own date for a one-off, each day's date for a repeating one. */
+  done?: string[];
+  createdAt: number;
+}
+
 /** One ticked step of the FDE path (id = the step's id in src/lib/fde.ts). */
 export interface LearnStep { done: boolean; doneAt: string | null }
 
@@ -129,7 +154,7 @@ export interface Loan {
 
 export interface Data {
   settings: { main?: Settings };
-  meta: { timer?: Timer; migratedDiet?: { at: number }; billsSeeded?: { at: number }; placesSeeded?: { at: number; v?: number }; reminders?: { at: number; count: number } } & Record<string, unknown>;
+  meta: { timer?: Timer; migratedDiet?: { at: number }; billsSeeded?: { at: number }; placesSeeded?: { at: number; v?: number }; reminders?: { at: number; count: number }; yearGoal?: { id: string | null } } & Record<string, unknown>;
   dietDays: Record<string, DietDay>;
   sessions: Record<string, Session>;
   weights: Record<string, Weight>;
@@ -145,6 +170,7 @@ export interface Data {
   loans: Record<string, Loan>;
   learn: Record<string, LearnStep>;
   reminders: Record<string, Reminder>;
+  plans: Record<string, Plan>;
 }
 export type Collection = keyof Data;
 
