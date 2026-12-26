@@ -6,6 +6,7 @@ import { rangeDays, useAgenda, useSources } from '../lib/agenda';
 import { clearCalendarCache, monthGridStart } from '../lib/calendar';
 import { addDays, fmtDay, parseKey, todayKey } from '../lib/dates';
 import { useStore } from '../lib/store';
+import type { Reminder } from '../lib/types';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -61,6 +62,37 @@ export default function CalendarPage() {
       <Card title="Next 2 weeks">
         <Agenda days={upcoming} byDay={upByDay} showEmptyDays={false} emptyText="Nothing in the next two weeks" />
       </Card>
+      <RemindersCard />
     </>
+  );
+}
+
+/** Open reminders from the iPhone: the overdue ones and the ones with no date (dated ones are in the calendar above). */
+function RemindersCard() {
+  const { data } = useStore();
+  const t = todayKey();
+  const all = Object.values(data.reminders);
+  const synced = data.meta.reminders;
+  const late = all.filter((r) => r.due && r.due < t).sort((a, b) => a.due!.localeCompare(b.due!));
+  const undated = all.filter((r) => !r.due).sort((a, b) => Number(!!b.flagged) - Number(!!a.flagged) || a.list.localeCompare(b.list) || a.title.localeCompare(b.title));
+  const ago = synced ? Math.round((Date.now() - synced.at) / 60_000) : null;
+  const when = ago === null ? '' : ago < 1 ? 'just now' : ago < 60 ? `${ago} min ago` : ago < 1440 ? `${Math.round(ago / 60)} h ago` : `${Math.round(ago / 1440)} days ago`;
+  const row = (r: Reminder) => (
+    <div className="list-row" key={r.id}>
+      <span className="ico">{r.flagged ? '🚩' : '🔔'}</span>
+      <div className="grow" style={{ minWidth: 0 }}>
+        <div className="bold ellipsis">{r.title}</div>
+        <div className="small muted">{r.list}{r.due ? ` · ${fmtDay(r.due)}` : ''}{r.notes ? ` · ${r.notes}` : ''}</div>
+      </div>
+    </div>
+  );
+  return (
+    <Card title="Reminders" action={synced ? <span className="small muted">{synced.count} open · synced {when}</span> : undefined}>
+      {!synced && <div className="small muted">Your iPhone can send your Reminders here: see <Link to="/settings#shortcuts">Settings → iPhone shortcuts</Link>.</div>}
+      {synced && !late.length && !undated.length && <div className="empty">No overdue or undated reminders. Dated ones are in the calendar.</div>}
+      {late.length > 0 && <><div className="rem-head">Overdue</div><div className="list">{late.map(row)}</div></>}
+      {undated.length > 0 && <><div className="rem-head">No date</div><div className="list">{undated.slice(0, 30).map(row)}</div>{undated.length > 30 && <div className="tiny faint">and {undated.length - 30} more</div>}</>}
+      {synced && <p className="tiny faint" style={{ marginTop: '0.6rem' }}>Tick them off in Reminders on your iPhone; they disappear here at the next sync.</p>}
+    </Card>
   );
 }

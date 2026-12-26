@@ -798,3 +798,6 @@ button.y27-goal:active { background: rgba(255,255,255,.03); }
 @media (prefers-reduced-motion: reduce) { .fd-pulse, .fd-flag, .fd-chev { animation: none; transition: none; } }
 .check-line { align-items: flex-start; gap: 0.6rem; }
 .check-line input[type="checkbox"] { flex-shrink: 0; width: 1.15rem; height: 1.15rem; margin-top: 0.1rem; accent-color: var(--teal); }
+.rem-head { margin: 0.4rem 0 0.2rem; font-size: 0.72rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.steps { margin: 0.6rem 0 0; padding-left: 1.2rem; display: grid; gap: 0.45rem; }
+.steps code { padding: 0.05rem 0.3rem; border-radius: 0.3rem; background: rgba(255,255,255,.08); }

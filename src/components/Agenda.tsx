@@ -16,7 +16,7 @@ export function EventRow({ it }: { it: AgendaItem }) {
   const allDay = it.time === null;
   const style: CSSProperties = { borderLeftColor: it.color };
   if (allDay) style.background = tint(it.color, 0.14);
-  const tag = it.span ? `Day ${it.span.n}/${it.span.of}` : it.kind !== 'event' ? 'Due' : null;
+  const tag = it.span ? `Day ${it.span.n}/${it.span.of}` : it.tag ?? (it.kind !== 'event' ? 'Due' : null);
   return (
     <div className={`ev ${allDay ? 'allday' : ''}`} style={style}
       title={it.span ? `${it.title}: ${fmtDay(it.span.first)} – ${fmtDay(it.span.last)}` : undefined}>
