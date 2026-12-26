@@ -34,6 +34,15 @@ export async function savePhoto(id: string, photoAt: number, photo: string | nul
   if (photo) cache.set(`${id}:${photoAt}`, photo);
 }
 
+/** Many photos at once, a few per request. */
+export async function savePhotos(list: { id: string; photoAt: number; photo: string }[]) {
+  for (let i = 0; i < list.length; i += 10) {
+    const part = list.slice(i, i + 10);
+    await api('/api/data', { body: { op: 'write', writes: part.map((p) => ({ col: 'garmentPhotos', id: p.id, value: p.photo })) } });
+    part.forEach((p) => cache.set(`${p.id}:${p.photoAt}`, p.photo));
+  }
+}
+
 /** The photos of these items, as they arrive: a function from item to data URL (or undefined). */
 export function usePhotos(garments: Garment[]) {
   const [, redraw] = useState(0);

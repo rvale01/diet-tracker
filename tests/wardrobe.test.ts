@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { callTool } from '../server/connector';
 import { readAll, readCollection, readSome, write } from '../server/store';
 import type { Garment } from '../src/lib/types';
-import { daysSince, harmony, outfitsFor, withWear, type Day } from '../src/lib/wardrobe';
+import { daysSince, harmony, outfitsFor, parseImport, withWear, type Day } from '../src/lib/wardrobe';
 
 const g = (id: string, kind: Garment['kind'], more: Partial<Garment> = {}): Garment =>
   ({ id, name: id, kind, colour: 'black', occasions: ['casual'], warmth: 2, wears: [], createdAt: 0, ...more });
@@ -58,6 +58,18 @@ describe('wardrobe tools', () => {
   it('rejects bad input', async () => {
     await expect(callTool('add_garments', { garments: [{ ...blazer, name: 'X', colour: 'mauve' }] })).rejects.toThrow('colour');
     await expect(callTool('log_wear', { ids: ['nope'] })).rejects.toThrow('nope');
+  });
+  it('saves a photo, and only a JPEG', async () => {
+    await callTool('set_garment_photo', { id, content: 'data:image/jpeg;base64,AAAA' });
+    expect((await readCollection<Garment>('garments'))[id].photoAt).toBeGreaterThan(0);
+    await expect(callTool('set_garment_photo', { id, content: 'data:image/svg+xml;base64,AAAA' })).rejects.toThrow('JPEG');
+  });
+  it('reads an import file, and refuses a broken one', () => {
+    const ok = { ...blazer, photo: 'data:image/jpeg;base64,AAAA' };
+    expect(parseImport(JSON.stringify({ wardrobe: [ok] }))[0]).toMatchObject({ garment: { name: 'Black blazer', warmth: 2 }, photo: ok.photo });
+    expect(() => parseImport('hello')).toThrow('not a wardrobe file');
+    expect(() => parseImport(JSON.stringify({ wardrobe: [{ ...ok, kind: 'hat' }] }))).toThrow('incomplete');
+    expect(() => parseImport(JSON.stringify({ wardrobe: [{ ...ok, photo: 'https://x' }] }))).toThrow('photo');
   });
   it('keeps photos out of the regular load', async () => {
     await write([{ col: 'garmentPhotos', id, value: 'data:image/jpeg;base64,AA' }]);

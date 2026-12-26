@@ -6,10 +6,10 @@ import { Confetti } from '../components/Confetti';
 import { Sheet } from '../components/ui';
 import { DEFAULT_LOCATION } from '../components/Weather';
 import { todayKey, uid } from '../lib/dates';
-import { savePhoto, shrink, usePhotos } from '../lib/photos';
+import { savePhoto, savePhotos, shrink, usePhotos } from '../lib/photos';
 import { useStore } from '../lib/store';
 import type { Garment, GarmentKind, Occasion } from '../lib/types';
-import { COLOURS, daysSince, hexOf, kindOf, KINDS, OCCASIONS, outfitsFor, WARMTH, WEAR_MORE_TARGET, wearsInMonth, withWear, type Mode, type Outfit } from '../lib/wardrobe';
+import { COLOURS, daysSince, hexOf, kindOf, KINDS, OCCASIONS, outfitsFor, parseImport, WARMTH, WEAR_MORE_TARGET, wearsInMonth, withWear, type Mode, type Outfit } from '../lib/wardrobe';
 import { describe, useWeather } from '../lib/weather';
 
 type PhotoOf = (g: Garment) => string | undefined;
@@ -34,6 +34,7 @@ export default function WardrobePage() {
   const [show, setShow] = useState<Show>('all');
   const [editing, setEditing] = useState<Garment | 'new' | null>(null);
   const [fx, setFx] = useState<number | null>(null);
+  const [importing, setImporting] = useState<string | null>(null);
   const day = todayKey();
   const { weather } = useWeather(settings.weather ?? DEFAULT_LOCATION);
   const temp = weather ? Math.round(weather.daily[0].max) : 14;
@@ -53,6 +54,30 @@ export default function WardrobePage() {
     putMany(items.map((g) => ({ col: 'garments' as const, id: g.id, value: withWear(g, day, on) })));
     if (on) setFx(Date.now());
   };
+  /** Adds a file's items. One with a name already here only gets the photo, if it has none. */
+  const importFile = async (file?: File) => {
+    if (!file) return;
+    setImporting('Importing…');
+    try {
+      const at = Date.now();
+      const writes: { col: 'garments'; id: string; value: Garment }[] = [];
+      const photos: { id: string; photoAt: number; photo: string }[] = [];
+      const byName = new Map(all.map((g) => [g.name.trim().toLowerCase(), g]));
+      let added = 0, pictures = 0;
+      parseImport(await readText(file)).forEach(({ garment, photo: p }, i) => {
+        const key = garment.name.toLowerCase(), old = byName.get(key);
+        if (old && (old.photoAt || !p)) return;
+        const g: Garment = { ...(old ?? { ...garment, id: `${uid()}${i}`, wears: [], createdAt: at - i }), ...(p ? { photoAt: at } : {}) };
+        byName.set(key, g);
+        writes.push({ col: 'garments', id: g.id, value: g });
+        if (p) photos.push({ id: g.id, photoAt: at, photo: p });
+        if (old) pictures++; else added++;
+      });
+      await savePhotos(photos);
+      putMany(writes);
+      setImporting(writes.length ? `Added ${added} item${added === 1 ? '' : 's'}${pictures ? ` and ${pictures} photo${pictures === 1 ? '' : 's'}` : ''} ✓` : 'Everything in that file was already here.');
+    } catch (e) { setImporting(e instanceof Error ? `⚠️ ${e.message}` : '⚠️ That file could not be imported.'); }
+  };
   const shown = all.filter((g) => (kind === 'all' || g.kind === kind)
     && (show === 'all' || (show === 'more' ? !!g.wearMore : show === 'wash' ? !!g.wash : forgotten(g, day))));
 
@@ -60,8 +85,12 @@ export default function WardrobePage() {
     <div className="pl wd">
       <div className="wd-head">
         <div><h1>Wardrobe</h1><p className="muted">{weather ? `${describe(weather.daily[0].code).icon} Up to ${temp}° today, ${rain}% chance of rain` : 'Checking the weather…'}</p></div>
-        <button className="btn primary" onClick={() => setEditing('new')}>＋ Add</button>
+        <div className="wd-btns">
+          <label className="btn wd-import">Import<input type="file" accept=".json,application/json" disabled={importing === 'Importing…'} onChange={(e) => { importFile(e.target.files?.[0]); e.target.value = ''; }} /></label>
+          <button className="btn primary" onClick={() => setEditing('new')}>＋ Add</button>
+        </div>
       </div>
+      {importing && <div className="wd-worn" role="status">{importing}</div>}
 
       {all.length === 0 ? (
         <div className="card wd-empty">
@@ -137,6 +166,11 @@ export default function WardrobePage() {
     </div>
   );
 }
+
+const readText = (file: File) => new Promise<string>((ok, no) => {
+  const r = new FileReader();
+  r.onload = () => ok(String(r.result)); r.onerror = () => no(new Error('That file could not be read.')); r.readAsText(file);
+});
 
 function Picture({ g, src }: { g: Garment; src?: string }) {
   return <span className="wd-pic" style={{ backgroundColor: src ? '#fff' : hexOf(g.colour) }}>{src ? <img src={src} alt="" loading="lazy" /> : <span className="wd-ico">{kindOf(g.kind).emoji}</span>}</span>;
