@@ -66,7 +66,7 @@ describe('wardrobe tools', () => {
   });
   it('reads an import file, and refuses a broken one', () => {
     const ok = { ...blazer, photo: 'data:image/jpeg;base64,AAAA' };
-    expect(parseImport(JSON.stringify({ wardrobe: [ok] }))[0]).toMatchObject({ garment: { name: 'Black blazer', warmth: 2 }, photo: ok.photo });
+    expect(parseImport(JSON.stringify({ wardrobe: [ok] })).items[0]).toMatchObject({ garment: { name: 'Black blazer', warmth: 2 }, photo: ok.photo });
     expect(() => parseImport('hello')).toThrow('not a wardrobe file');
     expect(() => parseImport(JSON.stringify({ wardrobe: [{ ...ok, kind: 'hat' }] }))).toThrow('incomplete');
     expect(() => parseImport(JSON.stringify({ wardrobe: [{ ...ok, photo: 'https://x' }] }))).toThrow('photo');
