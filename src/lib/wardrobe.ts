@@ -121,3 +121,26 @@ export function outfitsFor(all: Garment[], d: Day): Outfit[] {
   const order: Mode[] = ['safe', 'fresh', 'wild'];
   return out.sort((a, b) => order.indexOf(a.mode) - order.indexOf(b.mode));
 }
+
+// ── Import ──
+/** A small JPEG as a data URL, the only kind of photo that is stored. */
+export const isPhoto = (v: unknown): v is string => typeof v === 'string' && v.length <= 49_000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(v);
+
+export interface ImportItem { garment: Omit<Garment, 'id' | 'wears' | 'createdAt'>; photo?: string }
+/** Reads a wardrobe file ({ wardrobe: [{ name, kind, colour, occasions, warmth, note?, photo? }] }). Throws a readable message if it isn't one. */
+export function parseImport(text: string): ImportItem[] {
+  let raw: any;
+  try { raw = JSON.parse(text); } catch { throw new Error('That is not a wardrobe file.'); }
+  const list = raw?.wardrobe;
+  if (!Array.isArray(list) || !list.length) throw new Error('That is not a wardrobe file.');
+  if (list.length > 150) throw new Error('That file has too many items (150 at most).');
+  return list.map((x: any, i: number) => {
+    const name = typeof x?.name === 'string' ? x.name.trim().slice(0, 80) : '';
+    const occasions = OCCASIONS.map((o) => o.id).filter((o) => Array.isArray(x?.occasions) && x.occasions.includes(o));
+    if (!name || !KINDS.some((k) => k.id === x.kind) || !COLOURS.some((c) => c.id === x.colour) || !occasions.length || ![1, 2, 3].includes(x.warmth)) {
+      throw new Error(`Item ${i + 1}${name ? ` ("${name}")` : ''} in that file is incomplete.`);
+    }
+    if (x.photo !== undefined && !isPhoto(x.photo)) throw new Error(`The photo of "${name}" can't be used.`);
+    return { garment: { name, kind: x.kind, colour: x.colour, occasions, warmth: x.warmth, ...(typeof x.note === 'string' && x.note.trim() ? { note: x.note.trim().slice(0, 300) } : {}) }, photo: x.photo };
+  });
+}

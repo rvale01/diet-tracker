@@ -14,7 +14,7 @@ import { categoriesOf, categoryOf, REGIONS, safeLink } from '../src/lib/places.j
 import { KINDS as PLAN_KINDS, kindOf, movedTo, planDays, repeatText, TAGS, withDone } from '../src/lib/plans.js';
 import { parseQuick } from '../src/lib/quickadd.js';
 import { matchProject, matchTag, projectsOf, todoTags } from '../src/lib/todoTags.js';
-import { COLOURS, daysSince, KINDS as GARMENT_KINDS, kindOf as garmentKind, OCCASIONS, WARMTH, wearsInMonth, withWear } from '../src/lib/wardrobe.js';
+import { COLOURS, daysSince, isPhoto, KINDS as GARMENT_KINDS, kindOf as garmentKind, OCCASIONS, WARMTH, wearsInMonth, withWear } from '../src/lib/wardrobe.js';
 import type { Expense, Garment, GarmentKind, Occasion, Goal, GoalArea, GoalKind, HabitDay, LearnStep, Loan, Place, Plan, PlanKind, Todo, Weight, Win } from '../src/lib/types.js';
 import { addDaysKey, localDateKey } from './homehub.js';
 import { readCollection, settings, write } from './store.js';
@@ -503,7 +503,7 @@ export async function listTools() {
     {
       name: 'add_garments',
       title: 'Add clothes',
-      description: 'Add items of clothing to the wardrobe (up to 40 at once), e.g. the ones seen in photos the user shares. One entry per item, even if it is in several photos. Names already there are skipped. Photos can\'t be sent here: the user adds them on the page.',
+      description: 'Add items of clothing to the wardrobe (up to 40 at once), e.g. the ones seen in photos the user shares. One entry per item, even if it is in several photos. Names already there are skipped. Then give each one its photo with set_garment_photo.',
       inputSchema: { type: 'object', properties: { garments: { type: 'array', maxItems: 40, items: { type: 'object', properties: GARMENT_PROPS, required: ['name', 'kind', 'colour', 'occasions', 'warmth'] } } }, required: ['garments'] },
       annotations: writeHints,
     },
@@ -512,6 +512,13 @@ export async function listTools() {
       title: 'Update an item of clothing',
       description: 'Change an item\'s details, star it, mark it to wear more, or put it in (or take it out of) the wash. Get its id from list_garments. Only the fields given change.',
       inputSchema: { type: 'object', properties: { id: { type: 'string' }, ...GARMENT_PROPS, fav: { type: 'boolean' }, wash: { type: 'boolean', description: 'true = in the wash, so it isn\'t suggested.' } }, required: ['id'] },
+      annotations: { ...writeHints, idempotentHint: true },
+    },
+    {
+      name: 'set_garment_photo',
+      title: 'Add a photo to an item',
+      description: 'Set the photo of one item of clothing: a small upright JPEG (about 400×480) showing just that item, as a data URL of at most 49,000 characters. Leave the user\'s face out of the crop.',
+      inputSchema: { type: 'object', properties: { id: { type: 'string', description: 'From list_garments.' }, content: { type: 'string', description: 'data:image/jpeg;base64,…' } }, required: ['id', 'content'] },
       annotations: { ...writeHints, idempotentHint: true },
     },
     {
@@ -1005,6 +1012,15 @@ export async function callTool(name: string, args: Record<string, unknown>): Pro
       const next: Garment = { ...g, ...garmentFields(args) };
       await write([{ col: 'garments', id, value: next }]);
       return `Updated "${next.name}" (${garmentKind(next.kind).label.toLowerCase()})${next.wash ? ', in the wash' : ''}${next.wearMore ? ', to wear more' : ''}.`;
+    }
+    case 'set_garment_photo': {
+      const id = String(args.id ?? '').trim();
+      const g = (await readCollection<Garment>('garments'))[id];
+      if (!g) throw new ToolError(`No item with id "${id}". Call list_garments to see the ids.`);
+      const photo = typeof args.content === 'string' ? args.content.trim() : '';
+      if (!isPhoto(photo)) throw new ToolError('content must be a JPEG data URL (data:image/jpeg;base64,…) of at most 49,000 characters.');
+      await write([{ col: 'garmentPhotos', id, value: photo }, { col: 'garments', id, value: { ...g, photoAt: Date.now() } }]);
+      return `Photo saved for "${g.name}".`;
     }
     case 'log_wear': {
       const ids = Array.isArray(args.ids) ? [...new Set(args.ids.map(String))] : [];
